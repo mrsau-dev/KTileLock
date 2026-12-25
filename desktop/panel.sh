@@ -5,12 +5,18 @@ set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
 
-base="$HOME/.local/lib/tilefullscreen"
+base="$HOME/.local/lib/ktilelock"
+oldBase="$HOME/.local/lib/tilefullscreen"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 apps="$data/applications"
 legacy="$data/plasma/systemsettings/externalmodules/tilefullscreen-settings.desktop"
 system=/usr/share/applications/systemsettings.desktop
 records="$base/launchers"
+# The preflight runs before the atomic directory rename. Verify desktop
+# entries against the old installer records until the move has succeeded.
+if [[ ${1:-} == check && ! -e $base && -f $oldBase/previous-script ]]; then
+    records="$oldBase/launchers"
+fi
 entries=(systemsettings.desktop tilefullscreen.desktop)
 
 # The path goes into a quoted Desktop Entry argument, not a shell command.
@@ -20,10 +26,10 @@ if [[ ! $base =~ ^/[[:alnum:]_./+\ -]+$ ]]; then
     exit 1
 fi
 
-# Input is the template filename. Print the expanded desktop entry on stdout.
+# Input is the template filename and optional historical plugin root. Print the expanded desktop entry on stdout.
 # Only the known plugin directory placeholder is replaced.
 render() {
-    sed "s|@PLUGIN_ROOT@|$base|g" "$1"
+    sed "s|@PLUGIN_ROOT@|${2:-$base}|g" "$1"
 }
 
 # Inputs are a file and a template. Succeed only for the old generated entry,
@@ -31,7 +37,7 @@ render() {
 matches_legacy() {
     local file=$1 template=$2
     [[ -f $file && ! -L $file ]] || return 1
-    cmp -s <(sed '1{\|^#!/usr/bin/env xdg-open$|d;}' "$file") <(render "$template")
+    cmp -s <(sed '1{\|^#!/usr/bin/env xdg-open$|d;}' "$file") <(render "$template" "$oldBase")
 }
 
 # Input is a desktop filename. A missing file or an exact installer-owned
@@ -43,7 +49,7 @@ managed() {
     [[ -f $file ]] || return 1
     cmp -s "$records/$name" "$file" && return 0
     [[ $name == tilefullscreen.desktop ]] &&
-        cmp -s "$file" <(render tilefullscreen.desktop.in | sed 's|^Name=KTileLock$|Name=Tile Fullscreen|;s|/usr/bin/systemsettings |/usr/bin/kcmshell6 |')
+        cmp -s "$file" <(render tilefullscreen.desktop.in "$oldBase" | sed 's|^Name=KTileLock$|Name=Tile Fullscreen|;s|/usr/bin/systemsettings |/usr/bin/kcmshell6 |')
 }
 
 case ${1:-} in
@@ -64,7 +70,7 @@ check|install)
     done
     if [[ $1 == check ]]; then exit 0; fi
     mkdir -p "$apps" "$records"
-    stage=$(mktemp -d "$apps/.tilefullscreen.XXXXXX")
+    stage=$(mktemp -d "$apps/.ktilelock.XXXXXX")
     trap 'rm -rf -- "$stage"' EXIT
     sed -E "s|^Exec=systemsettings( .*)?$|Exec=/usr/bin/env \"QT_PLUGIN_PATH=$base\" /usr/bin/systemsettings\\1|" \
         "$system" > "$stage/systemsettings.desktop"
@@ -90,6 +96,7 @@ remove)
     ;;
 *) echo "Usage: $0 check|install|remove" >&2; exit 2 ;;
 esac
+echo "Refreshing KDE's application menu. KDE checks all application launchers."
 if ! kbuildsycoca6; then
     echo "KDE could not refresh the application menu. Sign out and in to refresh it." >&2
 fi

@@ -12,14 +12,14 @@ Watch a fullscreen video in one part of your screen while you work in another. K
 2. Copy the whole line below, paste it with **Ctrl + Shift + V**, then press **Enter**. Run it as your normal user. You don't need to download the project or install Git first.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v0.0.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v0.0.2/install.sh | bash
 ```
 
 3. If the installer lists missing tools, type **y** and press **Enter** to let Ubuntu install them. You may need to enter your password and confirm APT's package list. The terminal hides your password as you type. Answer **n** to stop.
-4. Wait for **KTileLock 0.0.1 installed**. Building and testing may take a few minutes. If you see an error instead, see [Troubleshooting](#troubleshooting).
+4. Wait for **KTileLock 0.0.2 installed**. Building and testing may take a few minutes. If you see an error instead, see [Troubleshooting](#troubleshooting).
 5. Save your work, **sign out of Plasma and sign back in**. This lets KDE load the plugin. Closing Konsole alone won't activate it.
 
-The command runs [this installer](install.sh) from the [v0.0.1 release](https://github.com/mrsau-dev/KTileLock/tree/v0.0.1). Only run it if you trust the source. It downloads the tagged code, checks your desktop, builds the plugin and tests it on a temporary desktop. Only missing system tools require administrator access. It never signs you out.
+The command runs [this installer](install.sh) from the [v0.0.2 release](https://github.com/mrsau-dev/KTileLock/tree/v0.0.2). Only run it if you trust the source. It downloads the tagged code, checks your desktop, builds the plugin and tests it on a temporary desktop. Only missing system tools require administrator access. It never signs you out.
 
 ## First use
 
@@ -49,19 +49,19 @@ An app profile takes priority over remembered choices and the default. **Remove*
 
 ## Update
 
-Upgrading from 0.0.0 or the earlier Tile Fullscreen build? Run the [install command](#install) once. Your preferences and profiles carry over. No need to uninstall first.
+Upgrading from an earlier version? Run the [install command](#install) once. Your preferences and profiles carry over. No need to uninstall first.
 
-KWin is the part of KDE that manages your windows. KTileLock runs inside it, so the plugin must match your KWin version. After a KWin update, rerun the install command for a compatible release and sign out and back in. The command above always installs **0.0.1**. For a newer KTileLock release, use the command in the [latest README](https://github.com/mrsau-dev/KTileLock#install).
+KWin is the part of KDE that manages your windows. KTileLock runs inside it, so the plugin must match your KWin version. After a KWin update, rerun the install command for a compatible release and sign out and back in. The command above always installs **0.0.2**. For a newer KTileLock release, use the command in the [latest README](https://github.com/mrsau-dev/KTileLock#install).
 
 ## Uninstall
 
-Open Konsole and paste this command. It works offline after installing version 0.0.1.
+Open Konsole and paste this command. It works offline after installing version 0.0.2.
 
 ```bash
-~/.local/lib/tilefullscreen/uninstall.sh
+~/.local/lib/ktilelock/uninstall.sh
 ```
 
-Sign out and back in to finish. This removes the plugin, its backup and its managed settings entries. It restores the previous legacy script setting where recorded. It keeps your preferences, downloaded build files and Ubuntu packages. The folder is named `tilefullscreen` for compatibility with earlier versions.
+Sign out and back in to finish. This removes the plugin, its backup and its managed settings entries. It restores the previous legacy script setting where recorded. It keeps your preferences, downloaded build files and Ubuntu packages.
 
 ## Troubleshooting
 

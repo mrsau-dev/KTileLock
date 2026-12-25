@@ -17,7 +17,7 @@ The build places the plugin and settings module in `build/`. Running the command
 
 ## Installation details
 
-`install.sh` downloads the tagged GitHub archive into a temporary directory. To build and install a local checkout instead, use `./upgrade.sh`. Both paths require the active Plasma Wayland user service. The build uses `~/.cache/tilefullscreen` by default. The installed files in `~/.local/lib/tilefullscreen` include an offline copy of the uninstaller. The legacy identifiers preserve `~/.config/tilefullscreenrc` and the shortcut. History stores application IDs and modes, never URLs, window titles or screen contents.
+`install.sh` downloads the tagged GitHub archive into a temporary directory. To build and install a local checkout instead, use `./upgrade.sh`. Both paths require the active Plasma Wayland user service. The build uses `~/.cache/ktilelock` by default. The installed files in `~/.local/lib/ktilelock` include an offline copy of the uninstaller. The legacy identifiers preserve `~/.config/tilefullscreenrc` and the shortcut. History stores application IDs and modes, never URLs, window titles or screen contents.
 
 The installer sets a Qt plugin search path only for the KWin user service and the local launchers. If you maintain a custom `QT_PLUGIN_PATH` or System Settings launcher, review `desktop/kwin.conf` and `desktop/panel.sh` before integrating manually. The plugin directory must be discoverable by both KWin and System Settings. Avoid a global change to every Qt application.
 

@@ -17,7 +17,7 @@ runtime=$(dpkg-query -W -f='${Version}' libkwin6) || {
 }
 runtime="${runtime#*:}"
 version="${runtime%%-*}"
-base="$HOME/.local/lib/tilefullscreen"
+base="$HOME/.local/lib/ktilelock"
 
 if [[ ${1:-upgrade} == status ]]; then
     echo "Installed KWin $version"
@@ -44,7 +44,7 @@ if [[ -z ${SDK:-} && -f /usr/include/kwin/config-kwin.h && -f /usr/include/KF6/K
     SDK=/usr
 fi
 if [[ -z ${SDK:-} ]]; then
-    cache="${XDG_CACHE_HOME:-$HOME/.cache}/tilefullscreen/$runtime"
+    cache="${XDG_CACHE_HOME:-$HOME/.cache}/ktilelock/$runtime"
     mkdir -p "$cache"
     if [[ ! -f $cache/ready ]]; then
         (

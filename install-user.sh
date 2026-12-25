@@ -9,7 +9,8 @@ if [[ $EUID == 0 ]]; then
     exit 1
 fi
 
-base="$HOME/.local/lib/tilefullscreen"
+base="$HOME/.local/lib/ktilelock"
+legacyBase="$HOME/.local/lib/tilefullscreen"
 service=plasma-kwin_wayland.service
 override="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$service.d/70-tilefullscreen.conf"
 state="$base/previous-script"
@@ -50,12 +51,35 @@ install)
         echo "Existing Qt plugin path detected. Preserve it when configuring KWin manually." >&2
         exit 1
     fi
-    bash desktop/panel.sh check
-    if [[ -L $override || -e $override ]] && {
-        [[ -L $override || ! -f $state ]] || ! cmp -s "$override" desktop/kwin.conf
-    }; then
-        echo "Preserving an existing custom service override at $override." >&2
+    # Upgrade only a recognized installation. Never merge two directories
+    # or follow a symlink when moving an existing plugin and its backup.
+    migrate=false
+    if [[ -f $legacyBase/previous-script ]]; then
+        if [[ -L $legacyBase || -L $legacyBase/previous-script || ! -f $legacyBase/$plugin ||
+              -e $base || -L $base ]]; then
+            echo 'Cannot migrate the previous KTileLock installation safely. No files moved.' >&2
+            exit 1
+        fi
+        migrate=true
+    elif [[ -L $base || ( -e $base && ! -d $base ) ]]; then
+        echo "Preserving the existing path at $base." >&2
         exit 1
+    fi
+    bash desktop/panel.sh check
+    if [[ -e $override || -L $override ]]; then
+        if [[ $migrate == true ]]; then
+            expected=$(sed 's|/lib/ktilelock|/lib/tilefullscreen|' desktop/kwin.conf)
+        else
+            expected=$(<desktop/kwin.conf)
+        fi
+        if [[ -L $override || ! -f $override || ( $migrate == false && ! -f $state ) ]] ||
+            ! cmp -s "$override" <(printf '%s\n' "$expected"); then
+            echo 'Preserving your custom KWin service configuration.' >&2
+            exit 1
+        fi
+    fi
+    if [[ $migrate == true ]]; then
+        mv -T -- "$legacyBase" "$base"
     fi
 
     mkdir -p "$base" "$(dirname "$override")"
@@ -92,7 +116,7 @@ install)
     kwriteconfig6 "${settings[@]}" --key fullscreenpreviousEnabled --type bool false
     echo "KTileLock $(cat VERSION) installed. Save your work, then sign out and back in."
     echo 'Open System Settings → Window Management → KTileLock.'
-    echo 'To uninstall, run: ~/.local/lib/tilefullscreen/uninstall.sh'
+    echo 'To uninstall, run: ~/.local/lib/ktilelock/uninstall.sh'
     ;;
 previous)
     if [[ ! -f $backup/$plugin || ! -f $backup/kwin-version || ! -f $state ]] ||

@@ -8,7 +8,7 @@ if (( EUID == 0 )); then
     exit 1
 fi
 
-base="$HOME/.local/lib/tilefullscreen"
+base="$HOME/.local/lib/ktilelock"
 override="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/plasma-kwin_wayland.service.d/70-tilefullscreen.conf"
 state="$base/previous-script"
 if [[ ! -f $state ]]; then

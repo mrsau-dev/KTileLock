@@ -32,7 +32,7 @@ reject() {
     fi
 }
 
-base="$HOME/.local/lib/tilefullscreen"
+base="$HOME/.local/lib/ktilelock"
 plugin=kwin/plugins/tilefullscreen.so
 override="$XDG_CONFIG_HOME/systemd/user/plasma-kwin_wayland.service.d/70-tilefullscreen.conf"
 launcher="$XDG_DATA_HOME/applications/systemsettings.desktop"
@@ -51,7 +51,7 @@ STUB
 reject bash install.sh
 grep -q 'Unexpected release contents' "$HOME/message"
 test ! -e "$base"
-test -z "$(find "$XDG_CACHE_HOME/tilefullscreen" -name 'install.*' -print)"
+test -z "$(find "$XDG_CACHE_HOME/ktilelock" -name 'install.*' -print)"
 reject env SDK="$HOME/not-a-real-sdk" ./upgrade.sh
 grep -q 'SDK mismatch' "$HOME/message"
 test ! -e "$HOME/apt-actions"
@@ -83,11 +83,37 @@ rm "$launcher"
 printf '[Plugins]\nfullscreenpreviousEnabled=true\ntilefullscreenEnabled=false\n' > "$XDG_CONFIG_HOME/kwinrc"
 printf '[Profiles]\nfirefox=true\n' > "$prefs"
 cp "$prefs" "$HOME/preferences-before"
-./install-user.sh install
+./install-user.sh install > "$HOME/result"
+grep -Fxq 'To uninstall, run: ~/.local/lib/ktilelock/uninstall.sh' "$HOME/result"
+# The literal tilde must be present in the copyable command.
+# shellcheck disable=SC2088
+grep -Fxq '~/.local/lib/ktilelock/uninstall.sh' README.md
 test -x "$base/uninstall.sh"
 cmp "build/$plugin" "$base/$plugin"
 cmp desktop/kwin.conf "$override"
 grep -qx 'tilefullscreenEnabled=true' "$XDG_CONFIG_HOME/kwinrc"
+# Recreate the previous release's paths, launcher records and service file.
+# A conflicting destination or modified launcher must block the move.
+oldBase="$HOME/.local/lib/tilefullscreen"
+mv "$base" "$oldBase"
+sed -i 's|/lib/ktilelock|/lib/tilefullscreen|g' "$override" "$launcher" \
+    "$XDG_DATA_HOME/applications/tilefullscreen.desktop" "$oldBase"/launchers/*.desktop
+mkdir "$base"
+reject ./install-user.sh install
+rmdir "$base"
+echo '# user changes' >> "$launcher"
+reject ./install-user.sh install
+test -x "$oldBase/uninstall.sh"
+test ! -e "$base"
+cp "$oldBase/launchers/systemsettings.desktop" "$launcher"
+./install-user.sh install
+test ! -e "$oldBase"
+test -x "$base/uninstall.sh"
+grep -Fq "$base" "$launcher"
+cmp desktop/kwin.conf "$override"
+cmp "$prefs" "$HOME/preferences-before"
+echo 'PASS: migration, collision handling and documented uninstall path'
+
 # Simulate a prior binary, then verify a repeat install preserves the backup.
 printf 'previous build\n' > "$base/$plugin"
 ./install-user.sh install

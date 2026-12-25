@@ -2,6 +2,12 @@
 
 [VERSION](VERSION) contains the current release number. Each release has a matching Git tag with a leading `v`. Changes made before the first public release are grouped into the initial entry.
 
+## 0.0.2
+
+- The installer and README now give the same KTileLock removal command, `~/.local/lib/ktilelock/uninstall.sh`.
+- Upgrades move the managed installation to the new folder while retaining preferences, shortcuts and the previous build. New downloads use the KTileLock cache.
+- Identify the KDE menu refresh in terminal output. KDE can report errors in other launchers during this step.
+
 ## 0.0.1
 
 - Install or update from one terminal command. The installer downloads this release, checks for Plasma Wayland and asks before installing missing tools with APT.

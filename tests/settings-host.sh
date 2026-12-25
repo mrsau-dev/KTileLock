@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 source tests/session-home.sh
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
 
-base="$HOME/.local/lib/tilefullscreen"
+base="$HOME/.local/lib/ktilelock"
+oldBase="$HOME/.local/lib/tilefullscreen"
 apps="$XDG_DATA_HOME/applications"
 legacy="$XDG_DATA_HOME/plasma/systemsettings/externalmodules/tilefullscreen-settings.desktop"
 umask 077
@@ -17,8 +18,8 @@ cp -r build/plasma "$base/"
 touch "$base/previous-script"
 # Simulate the previous version including Dolphin's optional trust header.
 echo '#!/usr/bin/env xdg-open' > "$legacy"
-sed "s|@PLUGIN_ROOT@|$base|g" desktop/legacy-external.desktop.in >> "$legacy"
-sed "s|@PLUGIN_ROOT@|$base|g;s|^Name=KTileLock$|Name=Tile Fullscreen|;s|/usr/bin/systemsettings |/usr/bin/kcmshell6 |" \
+sed "s|@PLUGIN_ROOT@|$oldBase|g" desktop/legacy-external.desktop.in >> "$legacy"
+sed "s|@PLUGIN_ROOT@|$oldBase|g;s|^Name=KTileLock$|Name=Tile Fullscreen|;s|/usr/bin/systemsettings |/usr/bin/kcmshell6 |" \
     desktop/tilefullscreen.desktop.in > "$apps/tilefullscreen.desktop"
 
 if ! timeout 30s dbus-run-session -- bash -eu > "$sandbox/host.log" 2>&1 <<'SESSION'
@@ -41,7 +42,7 @@ done
 [[ ${pid:-} =~ ^[0-9]+$ ]]
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 # The module must load in this same process, not in a kcmshell6 child.
-panel="$HOME/.local/lib/tilefullscreen/plasma/kcms/systemsettings/kcm_tilefullscreen.so"
+panel="$HOME/.local/lib/ktilelock/plasma/kcms/systemsettings/kcm_tilefullscreen.so"
 kstart --application tilefullscreen
 for ((i=0; i<100; i++)); do
     if grep -Fq "$panel" "/proc/$pid/maps"; then break; fi
