@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+Name=Tile Fullscreen
+Comment=Choose how apps enter fullscreen
+Exec=/usr/bin/env "QT_PLUGIN_PATH=@PLUGIN_ROOT@" /usr/bin/kcmshell6 kcm_tilefullscreen
+Icon=preferences-system-windows
+Categories=Qt;KDE;X-KDE-settings-desktop;
+X-KDE-ServiceTypes=SystemSettingsExternalApp
+X-KDE-System-Settings-Parent-Category=windowmanagement
+X-KDE-Keywords=fullscreen,video,tiling,ultrawide

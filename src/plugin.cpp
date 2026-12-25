@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/** @file
+ *  @brief Connect KWin fullscreen requests and the KDE shortcut to per-window controllers.
+ */
+#include "geometry.h"
+#include "preferences.h"
+
+#include <plugin.h>
+#include <window.h>
+#include <tiles/customtile.h>
+#include <workspace.h>
+
+#include <KGlobalAccel>
+#include <QAction>
+#include <QCursor>
+#include <QHash>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QScopedValueRollback>
+#include <utility>
+
+namespace TileFullscreen
+{
+using KWin::Window;
+
+/// Owns one window’s mode and signal connections until removal or plugin unload.
+class Controller final : public QObject
+{
+public:
+    /**
+     * @brief Start tracking a normal window using the current policy.
+     * @param[in] window Non-null KWin window. KWin owns it for the controller's lifetime.
+     * @param[in] preferences Shared policy owned by the plugin.
+     * @param[in] parent Plugin that owns and destroys this controller.
+     * @post The first usable frame is cached if available. Geometry and fullscreen
+     *       changes are connected without changing the window's current size.
+     */
+    Controller(Window *window, Preferences &preferences, QObject *parent)
+        : QObject(parent)
+        , m_window(window)
+        , m_preferences(preferences)
+    {
+        resetMode();
+        remember();
+        connect(window, &Window::frameGeometryChanged, this, &Controller::remember);
+        connect(window, &Window::frameGeometryAboutToChange, this, &Controller::onRequest);
+        /**
+         * @brief Handle clients that commit fullscreen without a pending resize.
+         * @pre KWin has signalled a state change for the tracked window. No arguments.
+         * @post Rechecks the confined frame only if fullscreen is still requested
+         *       and active. Exiting fullscreen leaves placement to KWin.
+         */
+        connect(window, &Window::fullScreenChanged, this, [this] {
+            if (!m_window->isFullScreen() && (!m_preferences.remember || m_resetOnExit)) {
+                resetMode();
+            }
+            // Clients that commit immediately can skip the pending state.
+            if (m_confined && m_window->isFullScreen() && m_window->isRequestedFullScreen()) {
+                apply();
+            }
+        });
+    }
+
+    /**
+     * @brief Switch the tracked window between its previous frame and the monitor.
+     * @pre No arguments. Reads the current and requested fullscreen states.
+     * @post If both states are fullscreen, the new mode is remembered for this
+     *       window and applied immediately. Otherwise the shortcut has no effect.
+     */
+    void toggle()
+    {
+        if (m_window->isFullScreen() && m_window->isRequestedFullScreen()) {
+            m_confined = !m_confined;
+            m_preferences.record(applicationId(), m_confined);
+            apply();
+            if (m_preferences.notify) {
+                auto message = QDBusMessage::createMethodCall("org.kde.plasmashell",
+                    "/org/kde/osdService", "org.kde.osdService", "showText");
+                message << QStringLiteral("preferences-system-windows")
+                        << (m_confined ? tr("Fullscreen in window") : tr("Fullscreen on monitor"));
+                QDBusConnection::sessionBus().send(message);
+            }
+        }
+    }
+
+    /**
+     * @brief Select the default for the current application.
+     * @post Reinitializes this window's mode without moving it.
+     */
+    void resetMode()
+    {
+        m_resetOnExit = m_window->isFullScreen() || m_window->isRequestedFullScreen();
+        if (!m_resetOnExit) {
+            m_confined = m_preferences.initial(applicationId());
+        }
+    }
+
+private:
+    /**
+     * @brief Identify the window independently of its title.
+     * @return Normalized resource class or desktop ID, empty for unknown clients.
+     */
+    QString applicationId() const
+    {
+        const auto id = m_window->resourceClass();
+        return Preferences::key(id.isEmpty() ? m_window->desktopFileName() : id);
+    }
+
+    /**
+     * @brief Look up the full display area for the tracked window.
+     * @pre No arguments. The KWin workspace and tracked window must still exist.
+     * @return Global logical bounds of the window's current output, including
+     *         space normally reserved for panels.
+     */
+    QRectF output() const
+    {
+        auto *destination = m_window->isRequestedFullScreen()
+            ? m_window->moveResizeOutput() : m_window->output();
+        if (!destination) {
+            return {};
+        }
+        return KWin::workspace()->clientArea(KWin::FullScreenArea, m_window, destination);
+    }
+
+    /**
+     * @brief Capture the frame for a future confined fullscreen request.
+     * @pre No arguments. Reads the tracked window's frame and fullscreen flags.
+     * @post Updates the cached frame only for a usable windowed rectangle.
+     *       Pending and active fullscreen frames cannot overwrite the cache.
+     */
+    void remember()
+    {
+        if (m_window->isFullScreen() || m_window->isRequestedFullScreen()) {
+            return;
+        }
+        const QRectF frame = m_window->frameGeometry();
+        const auto area = output();
+        if (usable(frame, area)) {
+            m_sourceArea = area;
+            m_previous = frame;
+        }
+    }
+
+    /**
+     * @brief Intercept a pending fullscreen entry before the client receives its size.
+     * @pre No arguments. Called by KWin before a frame geometry change.
+     * @post Applies the confined frame only while fullscreen is requested but
+     *       not yet active. Ordinary resizes, exits and nested calls do nothing.
+     */
+    void onRequest()
+    {
+        const bool switchingOutputs = m_window->moveResizeOutput() != m_window->output();
+        if (!m_confined || m_applying || (m_window->isFullScreen() && !switchingOutputs)
+            || !m_window->isRequestedFullScreen()) {
+            return;
+        }
+
+        // The Wayland configure timer can fire before a queued callback.
+        // Update the pending frame synchronously. moveResize emits this same
+        // signal, so apply() guards the nested call until it returns.
+        apply();
+    }
+
+    /**
+     * @brief Resolve the active desktop layout when the restore rectangle is lost.
+     * @param[in] area Destination output in global logical coordinates.
+     * @return Saved frame, live tile, proportional previous frame or a pointer third.
+     */
+    QRectF targetFrame(const QRectF &area) const
+    {
+        const QRectF restore = m_window->fullscreenGeometryRestore();
+        const QRectF previous = project(m_previous, m_sourceArea, area);
+        const auto *cursors = KWin::Cursors::self();
+        const QPointF mouse = cursors && cursors->mouse() ? cursors->mouse()->pos() : QCursor::pos();
+        // A keyboard move leaves the pointer on the old screen. Use the projected
+        // frame center to choose the corresponding tile on the receiving output.
+        const QPointF point = usable(previous, area) ? previous.center()
+            : (area.contains(mouse) ? mouse : area.center());
+        if (m_preferences.followTiles && !usable(restore, area)
+            && (!usable(previous, area) || m_sourceArea != area)) {
+            auto *output = m_window->moveResizeOutput();
+            const auto *root = output ? KWin::workspace()->rootTile(output) : nullptr;
+            // Resolve tiles on demand. Editing Meta+T can invalidate a cached tile pointer.
+            if (root) {
+                const auto *tile = root->pick(point);
+                if (tile && tile != root && usable(tile->windowGeometry(), area)) {
+                    return confinedRect(area, tile->windowGeometry(), previous, point.x());
+                }
+            }
+        }
+        return confinedRect(area, restore, previous, point.x());
+    }
+
+    /**
+     * @brief Translate the selected mode into a KWin geometry request.
+     * @pre No arguments. Reads the current output, mode, restore frame and cache.
+     *       The pointer position breaks the tie when no saved size is usable.
+     * @post Requests a move and resize only if the pending frame differs from
+     *       the target. Invalid outputs and reentrant calls leave geometry alone.
+     *       The client may acknowledge the requested size asynchronously.
+     */
+    void apply()
+    {
+        const QRectF area = output();
+        if (m_applying || !area.isValid()) {
+            return;
+        }
+        const QRectF target = m_confined ? targetFrame(area) : area;
+        if (QRectF(m_window->moveResizeGeometry()) != target) {
+            QScopedValueRollback guard(m_applying, true);
+            m_window->moveResize(target);
+        }
+    }
+
+    /// KWin-owned window observed until the workspace removes it.
+    Window *const m_window;
+    Preferences &m_preferences; ///< Shared policy, valid throughout the controller lifetime.
+    /// Last usable windowed frame, empty until one has been observed.
+    QRectF m_previous;
+    QRectF m_sourceArea; ///< Output bounds associated with the cached frame.
+    /// True for confined mode. Initialized independently for each window.
+    bool m_confined = false;
+    bool m_resetOnExit = false; ///< Defer policy changes until an active video exits.
+    /// Recursion guard set only during the synchronous moveResize call.
+    bool m_applying = false;
+};
+
+/**
+ * @brief Own the window controllers and register the fullscreen shortcut.
+ */
+class Plugin final : public KWin::Plugin
+{
+    Q_OBJECT
+public:
+    /**
+     * @brief Register existing windows and subscribe to workspace changes.
+     * @pre No arguments. Factory::create() has verified that a workspace exists.
+     * @post Normal windows have independent controllers. The plugin requests
+     *       Meta+F11 as the default binding under the existing shortcut identifier.
+     */
+    Plugin()
+    {
+        auto *ws = KWin::workspace();
+        /**
+         * @brief Attach a controller to a new or already open window.
+         * @param[in] window Non-null window supplied by the workspace.
+         * @post Adds one controller for an untracked normal window. Ignores duplicates
+         *       and special windows such as panels.
+         */
+        const auto track = [this](Window *window) {
+            if (window->isNormalWindow() && !m_controllers.contains(window)) {
+                m_controllers.insert(window, new Controller(window, m_preferences, this));
+            }
+        };
+        connect(ws, &KWin::Workspace::windowAdded, this, track);
+        /**
+         * @brief Release per-window state when KWin removes a window.
+         * @param[in] window Window being removed, used only as the lookup key.
+         * @post Removes and deletes its controller if one exists. KWin owns the window.
+         */
+        connect(ws, &KWin::Workspace::windowRemoved, this, [this](Window *window) {
+            delete m_controllers.take(window);
+        });
+        for (Window *window : ws->windows()) {
+            track(window);
+        }
+
+        // Keep the shortcut identifier used by the original script so custom
+        // bindings survive migration. Only one implementation should be enabled.
+        m_action = new QAction(tr("Fullscreen in previous window"), this);
+        m_action->setObjectName(QStringLiteral("FullscreenPrevious"));
+        /**
+         * @brief Route a shortcut press to the focused window.
+         * @pre No arguments. Looks up the active window at the time of the press.
+         * @post Delegates to Controller::toggle() if tracked. No other window changes.
+         */
+        connect(m_action, &QAction::triggered, this, [this, ws] {
+            if (auto *controller = m_controllers.value(ws->activeWindow())) {
+                controller->toggle();
+            }
+        });
+        const QList<QKeySequence> keys{QKeySequence(Qt::META | Qt::Key_F11)};
+        KGlobalAccel::self()->setDefaultShortcut(m_action, keys);
+        const auto key = QKeySequence::fromString(m_preferences.shortcut, QKeySequence::PortableText);
+        KGlobalAccel::self()->setShortcut(m_action, key.isEmpty() ? keys : QList<QKeySequence>{key});
+        QDBusConnection::sessionBus().connect({}, "/TileFullscreen", "org.kde.TileFullscreen",
+                                               "PreferencesChanged", this, SLOT(reload()));
+    }
+
+private Q_SLOTS:
+    /**
+     * @brief Respond to Apply in the settings module.
+     * @post Refreshes cached preferences. Existing videos continue until exit.
+     *       KDE retains the existing binding when it detects a conflict.
+     */
+    void reload()
+    {
+        const Preferences next = Preferences::load();
+        const auto key = QKeySequence::fromString(next.shortcut, QKeySequence::PortableText);
+        auto *accel = KGlobalAccel::self();
+        if (!key.isEmpty() && !accel->shortcut(m_action).contains(key)
+            && KGlobalAccel::isGlobalShortcutAvailable(key)) {
+            accel->setShortcut(m_action, {key}, KGlobalAccel::NoAutoloading);
+        }
+        const bool reset = next.confined != m_preferences.confined
+            || next.remember != m_preferences.remember || next.persist != m_preferences.persist
+            || next.profiles != m_preferences.profiles || next.saved != m_preferences.saved;
+        m_preferences = next;
+        if (reset) {
+            for (auto *controller : std::as_const(m_controllers)) {
+                controller->resetMode();
+            }
+        }
+    }
+
+private:
+    QAction *m_action; ///< Shortcut owned by the plugin.
+    Preferences m_preferences = Preferences::load(); ///< Cached outside the resize path.
+    /// Controllers owned by this plugin, indexed by the windows they observe.
+    QHash<Window *, Controller *> m_controllers;
+};
+
+/**
+ * @brief Expose the versioned plugin entry point expected by KWin.
+ */
+class Factory final : public KWin::PluginFactory
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID PluginFactory_iid FILE "metadata.json")
+    Q_INTERFACES(KWin::PluginFactory)
+
+public:
+    /**
+     * @brief Construct the plugin only when KWin can supply a workspace.
+     * @pre No arguments. Called by the KWin plugin loader.
+     * @return Exclusive ownership of the new plugin, or an empty pointer when
+     *         the workspace is unavailable. No shortcut is registered on failure.
+     */
+    std::unique_ptr<KWin::Plugin> create() const override
+    {
+        if (!KWin::workspace()) {
+            return {};
+        }
+        return std::make_unique<Plugin>();
+    }
+};
+}
+
+#include "plugin.moc"

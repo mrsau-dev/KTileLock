@@ -1,0 +1,26 @@
+# Changelog
+
+[VERSION](VERSION) contains the current release number. Each release has a matching Git tag with a leading `v`. Changes made before the first public release are grouped into the initial entry.
+
+## 0.0.0
+
+**KTileLock · Initial public release** · KDE Plasma Wayland · Tested with KWin 6.6.7
+
+### Included
+
+| Area | What you can do |
+| --- | --- |
+| Fullscreen | Press **Meta+F11** during fullscreen to switch between the previous window frame and the whole monitor. |
+| Multiple windows | Keep two browser videos fullscreen in separate tiles and exit either independently. |
+| Mode memory | Keep a separate choice for each open window and optionally reuse the last choice when reopening an application. |
+| Profiles | Choose a starting mode by application ID. A profile takes priority over history. |
+| Placement | Use live KDE tiles when a previous frame is unavailable, or move a confined window between monitors. |
+| Settings | Change the shortcut, default mode and optional Plasma notifications inside **System Settings → Window Management → KTileLock**. |
+| Maintenance | Check KWin compatibility, build and test an upgrade, restore a compatible previous binary or disable the plugin. |
+
+### Known limits
+
+- Native KWin plugins must match the running KWin version. Rebuild after KWin upgrades.
+- XWayland, games, and players that create a separate fullscreen window may behave differently.
+- The plugin controls live fullscreen placement. It does not reopen applications or restore a previous desktop session.
+- Monitor transfer tests used virtual outputs. Testing with different physical displays and scaling settings is welcome.

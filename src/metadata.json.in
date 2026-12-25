@@ -1,0 +1,9 @@
+{
+    "KPlugin": {
+        "Name": "KTileLock",
+        "Description": "Switch fullscreen between the previous window frame and the current output.",
+        "EnabledByDefault": false,
+        "Version": "@VERSION@",
+        "License": "GPL-2.0-or-later"
+    }
+}

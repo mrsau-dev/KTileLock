@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Name": "KTileLock",
+        "Description": "Control fullscreen behavior, window sizes and application profiles",
+        "Icon": "preferences-system-windows",
+        "Version": "@VERSION@",
+        "License": "GPL-2.0-or-later"
+    },
+    "X-KDE-System-Settings-Parent-Category": "windowmanagement",
+    "X-KDE-Keywords": "fullscreen,video,tiling,ultrawide,windows"
+}
