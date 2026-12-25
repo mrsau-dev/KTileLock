@@ -17,6 +17,9 @@ backup="$base/previous"
 plugin=kwin/plugins/tilefullscreen.so
 panel=plasma/kcms/systemsettings/kcm_tilefullscreen.so
 settings=(--file kwinrc --group Plugins)
+if [[ ${1:-} == rollback ]]; then
+    exec bash ./uninstall.sh
+fi
 runtime=$(dpkg-query -W -f='${Version}' libkwin6)
 runtime="${runtime#*:}"
 version="${runtime%%-*}"
@@ -47,14 +50,19 @@ install)
         echo "Existing Qt plugin path detected. Preserve it when configuring KWin manually." >&2
         exit 1
     fi
-    if [[ -e $override && ! -f $state ]]; then
-        echo "Refusing to overwrite an unmanaged service override." >&2
+    bash desktop/panel.sh check
+    if [[ -L $override || -e $override ]] && {
+        [[ -L $override || ! -f $state ]] || ! cmp -s "$override" desktop/kwin.conf
+    }; then
+        echo "Preserving an existing custom service override at $override." >&2
         exit 1
     fi
 
     mkdir -p "$base" "$(dirname "$override")"
     if [[ ! -f $state ]]; then
-        kreadconfig6 "${settings[@]}" --key fullscreenpreviousEnabled --default false > "$state"
+        # Distinguish an absent key from a deliberately disabled plugin.
+        kreadconfig6 "${settings[@]}" --key tilefullscreenEnabled --default absent > "$base/previous-plugin"
+        kreadconfig6 "${settings[@]}" --key fullscreenpreviousEnabled --default absent > "$state"
     fi
     # Keep the old binary, but never assume an unstamped build is compatible.
     if [[ -f $base/$plugin ]] && ! cmp -s "$base/$plugin" "build/$plugin"; then
@@ -70,15 +78,21 @@ install)
             echo unknown > "$backup/kwin-version"
         fi
     fi
+    # Keep recovery tools outside the temporary download and the build cache.
+    for file in desktop/{panel.sh,*.desktop.in,kwin.conf} uninstall.sh; do
+        publish "$file" "$base/$file"
+    done
     bash desktop/panel.sh install
     publish "build/$panel" "$base/$panel"
     publish "build/$plugin" "$base/$plugin"
     cp build/kwin-version "$base/kwin-version"
-    printf '%s\n' '[Service]' 'Environment="QT_PLUGIN_PATH=%h/.local/lib/tilefullscreen"' > "$override"
+    install -m 600 desktop/kwin.conf "$override"
     systemctl --user daemon-reload
     kwriteconfig6 "${settings[@]}" --key tilefullscreenEnabled --type bool true
     kwriteconfig6 "${settings[@]}" --key fullscreenpreviousEnabled --type bool false
-    echo "Native plugin staged. Sign out and back in to activate it."
+    echo "KTileLock $(cat VERSION) installed. Save your work, then sign out and back in."
+    echo 'Open System Settings → Window Management → KTileLock.'
+    echo 'To uninstall, run: ~/.local/lib/tilefullscreen/uninstall.sh'
     ;;
 previous)
     if [[ ! -f $backup/$plugin || ! -f $backup/kwin-version || ! -f $state ]] ||
@@ -95,15 +109,6 @@ previous)
     fi
     cp "$backup/kwin-version" "$base/kwin-version"
     echo "Previous native version restored. Sign out and back in."
-    ;;
-rollback)
-    test -f "$state" || { echo "No recorded install to roll back." >&2; exit 1; }
-    kwriteconfig6 "${settings[@]}" --key tilefullscreenEnabled --delete
-    kwriteconfig6 "${settings[@]}" --key fullscreenpreviousEnabled --type bool "$(cat "$state")"
-    bash desktop/panel.sh remove
-    rm -f -- "$override" "$base/$plugin" "$base/$panel" "$base/kwin-version" "$state"
-    systemctl --user daemon-reload
-    echo "Previous script setting restored. Sign out and back in."
     ;;
 *)
     echo "Usage: $0 [install|settings|previous|rollback]" >&2

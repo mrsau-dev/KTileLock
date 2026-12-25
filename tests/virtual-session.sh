@@ -3,11 +3,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-sandbox=$(mktemp -d)
-trap 'rm -rf -- "$sandbox"' EXIT
-unset DISPLAY WAYLAND_DISPLAY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS XDG_ACTIVATION_TOKEN
-export HOME="$sandbox" XDG_RUNTIME_DIR="$sandbox/run" XDG_CONFIG_HOME="$sandbox/config"
-export XDG_DATA_HOME="$sandbox/data" XDG_CACHE_HOME="$sandbox/cache"
+# shellcheck source=tests/session-home.sh
+source tests/session-home.sh
 export QT_PLUGIN_PATH="$PWD/build" LIBGL_ALWAYS_SOFTWARE=1
 mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME"
 printf '[Plugins]\ntilefullscreenEnabled=true\n' > "$XDG_CONFIG_HOME/kwinrc"

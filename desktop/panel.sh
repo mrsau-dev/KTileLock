@@ -47,7 +47,7 @@ managed() {
 }
 
 case ${1:-} in
-install)
+check|install)
     # System Settings scans Qt library paths at startup. Keep the additional
     # path local to its launchers, preserving the distro's translations,
     # desktop actions, Meta+I binding and single-instance activation metadata.
@@ -62,6 +62,7 @@ install)
     for name in "${entries[@]}"; do
         managed "$name" || { echo "Preserving custom launcher $apps/$name." >&2; exit 1; }
     done
+    if [[ $1 == check ]]; then exit 0; fi
     mkdir -p "$apps" "$records"
     stage=$(mktemp -d "$apps/.tilefullscreen.XXXXXX")
     trap 'rm -rf -- "$stage"' EXIT
@@ -87,6 +88,8 @@ remove)
         rm -f -- "$legacy"
     fi
     ;;
-*) echo "Usage: $0 install|remove" >&2; exit 2 ;;
+*) echo "Usage: $0 check|install|remove" >&2; exit 2 ;;
 esac
-kbuildsycoca6
+if ! kbuildsycoca6; then
+    echo "KDE could not refresh the application menu. Sign out and in to refresh it." >&2
+fi

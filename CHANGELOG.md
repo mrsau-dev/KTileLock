@@ -2,6 +2,13 @@
 
 [VERSION](VERSION) contains the current release number. Each release has a matching Git tag with a leading `v`. Changes made before the first public release are grouped into the initial entry.
 
+## 0.0.1
+
+- Install or update from one terminal command. The installer downloads this release, checks for Plasma Wayland and asks before installing missing tools with APT.
+- Remove KTileLock offline with one command. Preferences and application profiles stay on disk.
+- Fix intermittent installation failures when KDE background services write to the temporary test directory during cleanup.
+- Explain setup, first use and removal in the [beginner guide](README.md#install).
+
 ## 0.0.0
 
 **KTileLock · Initial public release** · KDE Plasma Wayland · Tested with KWin 6.6.7

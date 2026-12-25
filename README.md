@@ -1,114 +1,80 @@
 # KTileLock
 
-Keep a fullscreen video inside its window on **KDE Plasma Wayland**. Put a browser on the left of an ultrawide display, keep your editor in the middle, and leave documentation open on the right.
+Watch a fullscreen video in one part of your screen while you work in another. KTileLock keeps the video inside the window you arranged. Press **Meta + F11** to switch between that window and the entire monitor.
 
-[Current version](VERSION) · [What changed](CHANGELOG.md) · [Build and test](CONTRIBUTING.md) · [License](LICENSE)
-
-## How it works
-
-1. Place a window where you want to watch, using a KDE tile or a manual resize.
-2. Enter fullscreen with the application's usual button.
-3. Press **Meta + F11** to bring the fullscreen content back into the previous frame.
-4. Enter fullscreen again in that window. KTileLock remembers your choice.
-5. Press **Meta + F11** again while fullscreen to use the whole monitor.
-
-### Use two fullscreen windows at once
-
-Place two separate browser windows in different parts of your screen. Hold **Shift** while dragging each one into a KDE tile, or resize them yourself. In each window, use **F11** for browser fullscreen or the video player's fullscreen button for just the video. Press **Meta + F11** in any fullscreen window that takes over the monitor. Each window can exit fullscreen independently.
-
-We tested this with Chrome and Brave on one virtual ultrawide display. Sites may pause playback when they lose focus.
-
-The shortcut has no effect outside fullscreen. Use the application's usual control to exit. No browser extension is required.
-
-```text
-Window-sized fullscreen                    Full-monitor fullscreen
-┌──────────┬───────────┬──────────┐        ┌─────────────────────────────────┐
-│          │           │          │        │                                 │
-│  Video   │  Editor   │   Docs   │   ↔    │              Video              │
-│          │           │          │        │                                 │
-└──────────┴───────────┴──────────┘        └─────────────────────────────────┘
-```
-
-## Compatibility
-
-| Component | Support |
-| --- | --- |
-| Desktop | Kubuntu on KDE Plasma Wayland, tested with KWin 6.6.7 |
-| Applications | Native Wayland windows, including tests with Brave and Qt |
-| Displays | Single ultrawide display and virtual multi-monitor tests |
-| Build | C++20, Qt 6 and KDE Frameworks 6, Debian multiarch layout |
-
-**Check your KWin version before installing.** This native plugin runs inside the compositor. It must be rebuilt for each KWin version. The installer checks the build stamp and the upgrade helper stops on unsupported header combinations. Save your work before changing compositor plugins.
-
-XWayland, games and players that create separate windows can behave differently. A website's own theater mode might never request desktop fullscreen. This plugin does not reopen applications or manage login sessions.
+[Install](#install) · [First use](#first-use) · [Settings](#settings) · [Uninstall](#uninstall) · [Troubleshooting](#troubleshooting) · [Version](VERSION) · [Changes](CHANGELOG.md)
 
 ## Install
 
-From a checkout of this project, run the following commands as your desktop user. The helper uses APT to download development files into a local cache if needed. It does not install system packages.
+**For Kubuntu with KDE Plasma 6 on Wayland.** Tested on Kubuntu 26.04 with KWin 6.6.7. To check your session, open **System Settings → About this System** and look for **Graphics Platform**. If it says **X11**, sign out and choose **Plasma (Wayland)** at the login screen first.
+
+1. Open **Konsole** from the application menu.
+2. Copy the whole line below, paste it with **Ctrl + Shift + V**, then press **Enter**. Run it as your normal user. You don't need to download the project or install Git first.
 
 ```bash
-dpkg-query -W kwin-wayland libkwin6
-./upgrade.sh
+curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v0.0.1/install.sh | bash
 ```
 
-You need a working Plasma Wayland session managed by systemd, matching Kubuntu package repositories, GNU Make, g++, Qt 6 Wayland support, qdbus6, dbus-run-session, KDE System Settings, kstart, kbuildsycoca6, KDE configuration tools and desktop-file-validate. See [build instructions](CONTRIBUTING.md) for a manual build or a private SDK.
+3. If the installer lists missing tools, type **y** and press **Enter** to let Ubuntu install them. You may need to enter your password and confirm APT's package list. The terminal hides your password as you type. Answer **n** to stop.
+4. Wait for **KTileLock 0.0.1 installed**. Building and testing may take a few minutes. If you see an error instead, see [Troubleshooting](#troubleshooting).
+5. Save your work, **sign out of Plasma and sign back in**. This lets KDE load the plugin. Closing Konsole alone won't activate it.
 
-The helper builds both modules and runs the unit and isolated desktop tests before staging the files. **Sign out and back in once** after installation. The installer never restarts the desktop for you.
+The command runs [this installer](install.sh) from the [v0.0.1 release](https://github.com/mrsau-dev/KTileLock/tree/v0.0.1). Only run it if you trust the source. It downloads the tagged code, checks your desktop, builds the plugin and tests it on a temporary desktop. Only missing system tools require administrator access. It never signs you out.
 
-To verify the active plugin, look for `tilefullscreen` in the output of
+## First use
 
-```bash
-qdbus6 org.kde.KWin /Plugins org.freedesktop.DBus.Properties.Get org.kde.KWin.Plugins LoadedPlugins
-```
+1. Move your browser to one side of your screen. Resize it normally, or hold **Shift** as you drag it into a KDE tile.
+2. Click a video's fullscreen button. For the whole browser, use **F11** instead.
+3. While fullscreen, press **Meta + F11**. **Meta** is usually the key with the Windows logo. The video should now fill only the space your browser occupied.
+4. Press **Meta + F11** again for the entire monitor. Use the player's exit button or the browser's **F11** to leave fullscreen.
 
-## Configure
+The shortcut only works while the app is fullscreen. KTileLock remembers the mode you chose. To watch two videos side by side, use two separate browser windows and repeat these steps in each. Some websites pause playback when you switch windows.
 
-Open **System Settings → Window Management → KTileLock** from the Plasma application menu. You can also search for **KTileLock** to go straight to the same page. Use **Apply** to save changes, **Reset** to discard pending edits, or **Defaults** to review the built-in settings before applying them.
+## Settings
 
-If an older installation opens a separate dialog, run `./install-user.sh settings`. Apply or discard any pending edits, close both windows and reopen System Settings from the Plasma menu. This updates only the launchers. You can stay signed in.
+Open **System Settings → Window Management → KTileLock** from the Plasma application menu. You can also search for **KTileLock**. Click **Apply** to save. If a video is already fullscreen, exit fullscreen and enter it again to try a new starting mode.
 
-| Setting | Default | Effect |
+| Setting | Default | What it does |
 | --- | --- | --- |
-| Starting mode | Entire monitor | Used for apps without a profile or remembered choice |
-| Switch modes | Meta + F11 | Change the current fullscreen window |
-| Remember each window | On | Keep independent choices while multiple windows are open |
-| Reuse on reopen | On | Reuse the last manual choice for new windows of the same app |
-| Follow KDE tiles | On | Consult the current desktop layout when no usable frame is available |
-| Notifications | Off | Show a brief Plasma message on manual switches |
+| Default fullscreen mode | Entire monitor | Choose **Previous window size** to keep fullscreen inside the window by default. |
+| Switch modes | Meta + F11 | Choose a different shortcut if this one is already in use. |
+| Remember the last mode in each window | On | Two open windows can remember different modes. |
+| Reuse the last choice when reopening an app | On | New windows can inherit the last choice for that app. Requires window memory. |
+| Use the KDE tile under the pointer | On | If the previous frame is missing, try the KDE tile layout. Without a usable tile or frame, use a third of the screen. |
+| Show a notification | Off | Show a brief message when you switch modes. |
 
-### Give one application a different default
+**Example:** To keep Brave inside its window, choose `brave-browser` under **Application profiles**, select **Previous window size**, click **Set profile**, then **Apply**. Open a new Brave window to try it. This affects all sites in Brave. You can still switch modes in individual windows.
 
-To make a browser start in window-sized fullscreen, select its application ID, choose **Previous window size**, click **Set profile**, then **Apply**. Open a new browser window to check it. To find an unfamiliar ID, toggle the app once with memory enabled and reopen the panel.
+An app profile takes priority over remembered choices and the default. **Remove** deletes a selected profile when you apply. **Forget saved choices** clears the history and keeps explicit profiles. **Reset** discards pending edits. **Defaults** prepares the original settings, including an empty profile list, for you to review before applying.
 
-Explicit profiles take priority over saved history. The shortcut still works in individual windows. To return to automatic memory, remove the profile and apply the change. **Forget saved choices** clears history while preserving explicit profiles.
+## Update
 
-### Where does a window go?
+Upgrading from 0.0.0 or the earlier Tile Fullscreen build? Run the [install command](#install) once. Your preferences and profiles carry over. No need to uninstall first.
 
-KWin's pre-fullscreen frame takes priority. If it is missing, the plugin can use the last usable window frame or a live KDE tile. When moving between outputs, it maps the previous frame to the destination. If no usable frame or tile exists, it picks a horizontal third without prompting.
+KWin is the part of KDE that manages your windows. KTileLock runs inside it, so the plugin must match your KWin version. After a KWin update, rerun the install command for a compatible release and sign out and back in. The command above always installs **0.0.1**. For a newer KTileLock release, use the command in the [latest README](https://github.com/mrsau-dev/KTileLock#install).
 
-## Update or recover
+## Uninstall
 
-| Command | Result |
+Open Konsole and paste this command. It works offline after installing version 0.0.1.
+
+```bash
+~/.local/lib/tilefullscreen/uninstall.sh
+```
+
+Sign out and back in to finish. This removes the plugin, its backup and its managed settings entries. It restores the previous legacy script setting where recorded. It keeps your preferences, downloaded build files and Ubuntu packages. The folder is named `tilefullscreen` for compatibility with earlier versions.
+
+## Troubleshooting
+
+| What you see | What to do |
 | --- | --- |
-| `./upgrade.sh status` | Compare the staged build's KWin version with the installed runtime |
-| `./upgrade.sh` | Rebuild, test and stage an upgrade |
-| `./install-user.sh settings` | Refresh the native settings page after a KDE update, keeping the installed binaries and preferences |
-| `./install-user.sh previous` | Restore the preceding native build when compatible |
-| `./install-user.sh rollback` | Disable the plugin, remove its installed files and restore the prior legacy script setting |
+| `curl: command not found` | Run `sudo apt install curl`, then retry the install command. |
+| The Plasma Wayland service is inactive | Sign in to Plasma (Wayland) and run the command inside Konsole on that desktop. |
+| KWin files are unavailable | Run `sudo apt update` and retry. If the exact version of `kwin-dev` is unavailable, wait for matching Kubuntu packages. |
+| Unsupported KWin version or mismatched files | Use a release compatible with your KWin version. Do not bypass the version check. |
+| Custom launcher or `QT_PLUGIN_PATH` detected | The installer stops to protect your custom KDE setup. See the [developer notes](CONTRIBUTING.md#installation-details). |
+| Settings page missing | Close System Settings completely, then open it from the Plasma application menu. Starting `/usr/bin/systemsettings` directly can skip local plugins. |
+| Desktop won't start | Press **Ctrl + Alt + F3**, log in as the same user, run the [uninstall command](#uninstall) and restart the computer. |
 
-Sign out and back in after changing binaries. If Plasma fails to start, open a text console with **Ctrl + Alt + F3**, sign in as the same user, return to this checkout and run the rollback command. Keep a copy of the checkout on a disk available at login.
+Games, XWayland apps and players that create a separate fullscreen window may behave differently. Theater mode on a website may never ask KDE for fullscreen. KTileLock doesn't reopen apps or restore your desktop after a restart.
 
-## Local data and installation scope
-
-KTileLock keeps the original `tilefullscreen` plugin, settings and launcher identifiers so existing Tile Fullscreen installations retain their preferences, profiles and shortcuts.
-
-- Preferences and optional application history live in `~/.config/tilefullscreenrc`. The plugin stores application IDs and mode choices locally. It does not record window titles, URLs or screen content.
-- The installer uses `~/.local/lib/tilefullscreen` for binaries and a compatible backup, and the user data directory for desktop entries. The build cache defaults to `~/.cache/tilefullscreen`.
-- To find the native panel, the Plasma menu uses a per-user copy of `systemsettings.desktop` with a Qt plugin path for that launch. The installer keeps KDE's translations, actions and shortcuts. It leaves custom launchers alone. Running `/usr/bin/systemsettings` directly can skip the local plugin path. If the page is missing, close System Settings and start it from the menu.
-- It configures the user service `plasma-kwin_wayland.service` with a scoped Qt plugin search path. It enables `tilefullscreen` in `kwinrc` and disables the legacy `fullscreenprevious` script to prevent a shortcut conflict. Rollback preserves preferences.
-
-## Development and license
-
-The plugin uses KWin's pending fullscreen request to adjust geometry before the client commits its size. Ordinary resizing updates the cached frame. See the [developer guide](CONTRIBUTING.md) for tests, documentation and the release process.
-
-Licensed under [GPL-2.0-or-later](LICENSE). The [KWin header notes](vendor/kwin/README.md) identify the matching KDE source and retained upstream notices.
+[Report a problem](https://github.com/mrsau-dev/KTileLock/issues) · [Build and test](CONTRIBUTING.md) · [GPL-2.0-or-later](LICENSE) · [KWin header credits](vendor/kwin/README.md)

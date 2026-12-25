@@ -8,14 +8,24 @@ The reference build uses Kubuntu with KWin 6.6.7, C++20, Qt 6 and KDE Frameworks
 make -j2
 make test
 make integration
+make installer-test
 ```
 
 To use development packages extracted into a private SDK, export `SDK=/absolute/path/to/extracted/usr` before running Make. The default is `/usr`. The build links to the system's Debian multiarch runtime libraries. Three [upstream headers](vendor/kwin/README.md) are available as a fallback for missing tile declarations.
 
-The build places the plugin and settings module in `build/`. Running the commands above does not install them. Use `./install-user.sh install` only to stage a build for the next login. Review the [recovery steps](README.md#update-or-recover) first.
+The build places the plugin and settings module in `build/`. Running the commands above does not install them. Use `./install-user.sh install` only to stage a build for the next login. Review the [recovery steps](README.md#troubleshooting) first.
+
+## Installation details
+
+`install.sh` downloads the tagged GitHub archive into a temporary directory. To build and install a local checkout instead, use `./upgrade.sh`. Both paths require the active Plasma Wayland user service. The build uses `~/.cache/tilefullscreen` by default. The installed files in `~/.local/lib/tilefullscreen` include an offline copy of the uninstaller. The legacy identifiers preserve `~/.config/tilefullscreenrc` and the shortcut. History stores application IDs and modes, never URLs, window titles or screen contents.
+
+The installer sets a Qt plugin search path only for the KWin user service and the local launchers. If you maintain a custom `QT_PLUGIN_PATH` or System Settings launcher, review `desktop/kwin.conf` and `desktop/panel.sh` before integrating manually. The plugin directory must be discoverable by both KWin and System Settings. Avoid a global change to every Qt application.
+
+From a checkout, `./upgrade.sh status` checks the build stamp. `./install-user.sh settings` refreshes the menu registration. `./install-user.sh previous` restores a compatible backup. `./uninstall.sh` and `./install-user.sh rollback` remove the installation. Sign out and back in after changing binaries.
 
 ## What to test
 
+- **Installer** — run `make installer-test` as a desktop user. A temporary home and fake service, download and sudo commands isolate failure checks, APT consent, upgrades, rollback and removal. The prompt checks require the `script` utility from util-linux.
 - **Geometry** — offset and negative coordinates, custom tile boundaries, invalid frames, monitor changes and fallback thirds.
 - **Preferences** — default modes, application identity, persistence opt-outs, profile precedence and clearing history.
 - **Integration** — a private D-Bus session, temporary home and virtual KWin display. The test client exercises six widths, inspects intermediate resizes, starts a second process, and checks the settings module. The test requires Qt Wayland, qdbus6, kwin_wayland and dbus-run-session.
@@ -37,7 +47,7 @@ Run `doxygen Doxyfile` and open `build/docs/html/index.html`. Documentation warn
 For a release, choose an unused three-part version. Increment the patch for fixes and the minor for features. During initial development, document incompatible changes explicitly in the changelog.
 
 1. Update `VERSION` and move the relevant changes from **Unreleased** to a matching heading in [CHANGELOG.md](CHANGELOG.md).
-2. Run `make check-version`, then build and test a clean checkout. Verify both generated metadata files have the same release number.
+2. Match the release in `install.sh` and the README download URLs to `VERSION`. Run `make check-version`, then build and test a clean checkout. Verify both generated metadata files have the same release number.
 3. Run `doxygen Doxyfile`, `git diff --check`, and review the files that will be published.
 4. Commit the release and create an annotated tag named `v` followed by the exact version. Check for a clean working tree before publishing.
 

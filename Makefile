@@ -19,6 +19,8 @@ all: check-version $(PLUGIN)
 check-version:
 	@awk 'NR != 1 || !/^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$$/ {exit 1} END {if (NR != 1) exit 1}' VERSION || { echo "Expected one MAJOR.MINOR.PATCH line in VERSION"; exit 1; }
 	@grep -Fqx "## $$(cat VERSION)" CHANGELOG.md || { echo "Missing changelog entry"; exit 1; }
+	@grep -Fqx "    local release=$$(cat VERSION)" install.sh || { echo "Installer version mismatch"; exit 1; }
+	@grep -Fqx "curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v$$(cat VERSION)/install.sh | bash" README.md || { echo "README install command mismatch"; exit 1; }
 
 build/%.json: src/%.json.in VERSION | check-version
 	mkdir -p build
@@ -74,3 +76,7 @@ build/settings-test: tests/settings.cpp src/preferences.h
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG -o $@ $< $(KCM_LIBS)
 
 integration: $(KCM) build/settings-test
+
+.PHONY: installer-test
+installer-test: all
+	bash tests/installer.sh

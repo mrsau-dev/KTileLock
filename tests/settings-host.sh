@@ -4,27 +4,15 @@
 # user's running System Settings instance or inherit the build's plugin path.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-sandbox=$(mktemp -d)
-# Input is the private home above. Give D-Bus helpers time to flush their
-# state on shutdown. Return failure if cleanup still fails after retries.
-cleanup() {
-    sleep 0.3
-    for delay in 0.2 0.5 1; do
-        rm -rf -- "$sandbox" 2>/dev/null && return 0
-        sleep "$delay"
-    done
-    rm -rf -- "$sandbox"
-}
-trap cleanup EXIT
-unset DISPLAY WAYLAND_DISPLAY SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS XDG_ACTIVATION_TOKEN QT_PLUGIN_PATH
-export HOME="$sandbox" XDG_RUNTIME_DIR="$sandbox/run" XDG_CONFIG_HOME="$sandbox/config"
-export XDG_DATA_HOME="$sandbox/data" XDG_CACHE_HOME="$sandbox/cache" XDG_STATE_HOME="$sandbox/state"
+# shellcheck source=tests/session-home.sh
+source tests/session-home.sh
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
 
 base="$HOME/.local/lib/tilefullscreen"
 apps="$XDG_DATA_HOME/applications"
 legacy="$XDG_DATA_HOME/plasma/systemsettings/externalmodules/tilefullscreen-settings.desktop"
-mkdir -m 700 -p "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$base" "$apps" "$(dirname "$legacy")"
+umask 077
+mkdir -p "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$base" "$apps" "$(dirname "$legacy")"
 cp -r build/plasma "$base/"
 touch "$base/previous-script"
 # Simulate the previous version including Dolphin's optional trust header.
