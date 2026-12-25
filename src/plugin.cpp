@@ -267,7 +267,7 @@ public:
 
         // Keep the shortcut identifier used by the original script so custom
         // bindings survive migration. Only one implementation should be enabled.
-        m_action = new QAction(tr("Fullscreen in previous window"), this);
+        m_action = new QAction(tr("KTileLock – Switch fullscreen mode"), this);
         m_action->setObjectName(QStringLiteral("FullscreenPrevious"));
         /**
          * @brief Route a shortcut press to the focused window.

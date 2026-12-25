@@ -11,7 +11,8 @@ export PATH="$HOME/bin:$PATH"
 cat > "$HOME/bin/systemctl" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
-    '--user is-active --quiet plasma-kwin_wayland.service'|'--user show-environment'|'--user daemon-reload') ;;
+    '--user is-active --quiet plasma-kwin_wayland.service'|'--user show-environment') ;;
+    '--user daemon-reload') [[ -z ${FAIL_RELOAD:-} ]] ;;
     *) exit 1 ;;
 esac
 STUB
@@ -19,7 +20,15 @@ cat > "$HOME/bin/sudo" <<'STUB'
 #!/bin/sh
 echo "$*" >> "$HOME/apt-actions"
 STUB
-printf '#!/bin/sh\nexit 0\n' > "$HOME/bin/kbuildsycoca6"
+cat > "$HOME/bin/kbuildsycoca6" <<'STUB'
+#!/usr/bin/env bash
+echo 'kbuildsycoca6 running...'
+echo "KConfigIni: In file $XDG_DATA_HOME/applications/other-player.desktop, line 5: Invalid escape sequence" >&2
+case ${MENU_TEST:-} in
+    error) exit 1 ;;
+    warning) echo "In file $XDG_DATA_HOME/applications/systemsettings.desktop, line 3: Invalid key" >&2 ;;
+esac
+STUB
 printf '#!/bin/sh\nexit 22\n' > "$HOME/bin/curl"
 chmod +x "$HOME/bin/"*
 
@@ -57,6 +66,21 @@ grep -q 'SDK mismatch' "$HOME/message"
 test ! -e "$HOME/apt-actions"
 echo 'PASS: unsupported session, failed download, invalid archive and wrong SDK stop before installation'
 
+# A failed compile must still print its diagnostic and stop before setup.
+runtime=$(dpkg-query -W -f='${Version}' libkwin6)
+runtime="${runtime#*:}"
+mkdir -p "$HOME/sdk/include/kwin/tiles"
+printf '#define KWIN_PLUGIN_VERSION_STRING "%s"\n' "${runtime%%-*}" > "$HOME/sdk/include/kwin/config-kwin.h"
+touch "$HOME/sdk/include/kwin/tiles/customtile.h"
+printf '#!/bin/sh\necho "simulated compiler failure" >&2\nexit 1\n' > "$HOME/bin/make"
+chmod +x "$HOME/bin/make"
+reject env SDK="$HOME/sdk" ./upgrade.sh
+grep -q 'simulated compiler failure' "$HOME/message"
+grep -q 'Build or tests failed' "$HOME/message"
+test ! -e "$base"
+rm "$HOME/bin/make"
+echo 'PASS: a failed build prints its diagnostic and leaves the account unchanged'
+
 # Force the missing-package path in a pseudo-terminal. The sudo stub can
 # only record requests, so neither response changes system packages.
 cat > "$HOME/bin/dpkg-query" <<'STUB'
@@ -83,7 +107,43 @@ rm "$launcher"
 printf '[Plugins]\nfullscreenpreviousEnabled=true\ntilefullscreenEnabled=false\n' > "$XDG_CONFIG_HOME/kwinrc"
 printf '[Profiles]\nfirefox=true\n' > "$prefs"
 cp "$prefs" "$HOME/preferences-before"
-./install-user.sh install > "$HOME/result"
+# Reject unowned files and symlinks without changing their contents.
+mkdir -p "$base"
+echo 'user file' > "$base/uninstall.sh"
+reject ./install-user.sh install
+grep -qx 'user file' "$base/uninstall.sh"
+rm "$base/uninstall.sh"
+ln -s "$HOME" "$base/desktop"
+reject ./install-user.sh install
+test ! -e "$HOME/panel.sh"
+unlink "$base/desktop"
+rmdir "$base"
+# Force failure after writing the KWin switches, then retry a clean install.
+printf '#!/bin/sh\nexit 1\n' > "$HOME/bin/desktop-file-validate"
+chmod +x "$HOME/bin/desktop-file-validate"
+reject ./install-user.sh install
+grep -q 'Restoring the previous setup' "$HOME/message"
+test ! -e "$override"
+test ! -e "$launcher"
+test ! -e "$base"
+grep -qx 'fullscreenpreviousEnabled=true' "$XDG_CONFIG_HOME/kwinrc"
+grep -qx 'tilefullscreenEnabled=false' "$XDG_CONFIG_HOME/kwinrc"
+rm "$HOME/bin/desktop-file-validate"
+echo 'PASS: collision protection and recovery from failed first installation'
+
+./install-user.sh install > "$HOME/result" 2>&1
+if grep -Ei 'other-player|tilefullscreen|kbuildsycoca6' "$HOME/result"; then exit 1; fi
+./upgrade.sh status
+mv "$base/$plugin" "$HOME/missing"
+reject ./upgrade.sh status
+grep -q 'incomplete' "$HOME/message"
+mv "$HOME/missing" "$base/$plugin"
+MENU_TEST=warning ./install-user.sh settings > "$HOME/message" 2>&1
+grep -q 'KTileLock launcher warning: .*Invalid key' "$HOME/message"
+MENU_TEST=error ./install-user.sh settings > "$HOME/message" 2>&1
+grep -q 'KDE could not refresh' "$HOME/message"
+if grep -q 'other-player' "$HOME/message"; then exit 1; fi
+echo 'PASS: menu diagnostics and incomplete installation detection'
 grep -Fxq 'To uninstall, run: ~/.local/lib/ktilelock/uninstall.sh' "$HOME/result"
 # The literal tilde must be present in the copyable command.
 # shellcheck disable=SC2088
@@ -106,6 +166,15 @@ reject ./install-user.sh install
 test -x "$oldBase/uninstall.sh"
 test ! -e "$base"
 cp "$oldBase/launchers/systemsettings.desktop" "$launcher"
+cp "$override" "$HOME/old-override"
+cp -a "$oldBase" "$HOME/before"
+reject env FAIL_RELOAD=yes ./install-user.sh install
+grep -q 'Restoring the previous setup' "$HOME/message"
+test ! -e "$base"
+diff -r "$HOME/before" "$oldBase"
+cmp "$HOME/old-override" "$override"
+cmp "$launcher" "$oldBase/launchers/systemsettings.desktop"
+echo 'PASS: failed service reload restores the entire previous installation'
 ./install-user.sh install
 test ! -e "$oldBase"
 test -x "$base/uninstall.sh"
@@ -120,7 +189,17 @@ printf 'previous build\n' > "$base/$plugin"
 ./install-user.sh install
 grep -qx 'previous build' "$base/previous/$plugin"
 cmp "build/$plugin" "$base/$plugin"
-"$base/uninstall.sh"
+# Do not follow redirected plugin directories when removing the installation.
+mv "$base/kwin" "$HOME/saved-kwin"
+ln -s "$HOME/saved-kwin" "$base/kwin"
+reject "$base/uninstall.sh"
+cmp "build/$plugin" "$HOME/saved-kwin/plugins/tilefullscreen.so"
+test -f "$override"
+unlink "$base/kwin"
+mv "$HOME/saved-kwin" "$base/kwin"
+"$base/uninstall.sh" > "$HOME/result" 2>&1
+grep -q 'KTileLock removed' "$HOME/result"
+if grep -Ei 'other-player|tilefullscreen|kbuildsycoca6' "$HOME/result"; then exit 1; fi
 test ! -e "$base"
 test ! -e "$override"
 test ! -e "$launcher"
@@ -132,6 +211,9 @@ echo 'PASS: upgrade, repeat install, offline removal, previous settings and prof
 
 # Old installs only recorded previous-script. Later user edits must survive.
 ./install-user.sh install
+sed -i 's/tilefullscreenEnabled=true/tilefullscreenEnabled=false/' "$XDG_CONFIG_HOME/kwinrc"
+./install-user.sh install
+grep -qx 'tilefullscreenEnabled=false' "$XDG_CONFIG_HOME/kwinrc"
 rm "$base/previous-plugin"
 echo '# my launcher' >> "$launcher"
 echo '# my service' >> "$override"

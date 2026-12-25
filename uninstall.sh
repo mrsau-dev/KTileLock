@@ -16,6 +16,10 @@ if [[ ! -f $state ]]; then
     exit 0
 fi
 
+# shellcheck source=desktop/paths.sh
+source desktop/paths.sh
+check_root "$base"
+
 # Inputs: a KWin key, its installed value and the old value file.
 # Restore the original value only while we still own the current setting.
 # Pre-0.0.1 installations did not save the old native plugin key.
@@ -53,7 +57,7 @@ for root in "$base" "$base/previous"; do
     rmdir --ignore-fail-on-non-empty "$root"/{kwin/plugins,kwin,plasma/kcms/systemsettings,plasma/kcms,plasma} 2>/dev/null || true
 done
 rm -f -- "$base/launchers/"{tilefullscreen,systemsettings}.desktop \
-    "$base/desktop/"{kwin.conf,panel.sh,tilefullscreen.desktop.in,legacy-external.desktop.in} \
+    "$base/desktop/"{kwin.conf,panel.sh,paths.sh,tilefullscreen.desktop.in,legacy-external.desktop.in} \
     "$base/previous-plugin" "$state" "$base/uninstall.sh"
 rmdir --ignore-fail-on-non-empty "$base"/{launchers,desktop,previous} "$base" 2>/dev/null || true
 echo 'KTileLock removed. Your preferences are saved. Sign out and back in to finish.'

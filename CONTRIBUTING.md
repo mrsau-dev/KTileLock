@@ -21,7 +21,9 @@ The build places the plugin and settings module in `build/`. Running the command
 
 The installer sets a Qt plugin search path only for the KWin user service and the local launchers. If you maintain a custom `QT_PLUGIN_PATH` or System Settings launcher, review `desktop/kwin.conf` and `desktop/panel.sh` before integrating manually. The plugin directory must be discoverable by both KWin and System Settings. Avoid a global change to every Qt application.
 
-From a checkout, `./upgrade.sh status` checks the build stamp. `./install-user.sh settings` refreshes the menu registration. `./install-user.sh previous` restores a compatible backup. `./uninstall.sh` and `./install-user.sh rollback` remove the installation. Sign out and back in after changing binaries.
+The installer saves the files it may replace in a private temporary directory. It restores those files on setup errors. It only changes KWin’s plugin switches on a first installation. An abrupt power loss or a forced kill can prevent recovery. The installer validates its launchers before asking KDE to refresh the application menu. Run `kbuildsycoca6` separately for the full desktop diagnostics, or `make integration` for individual test results.
+
+From a checkout, `./upgrade.sh status` checks the installed binaries, uninstaller and KWin build stamp. `./install-user.sh settings` refreshes the menu registration. `./install-user.sh previous` restores a compatible backup. `./uninstall.sh` and `./install-user.sh rollback` remove the installation. Sign out and back in after changing binaries.
 
 ## What to test
 

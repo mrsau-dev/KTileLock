@@ -16,7 +16,7 @@ curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v0.0.2/install.
 ```
 
 3. If the installer lists missing tools, type **y** and press **Enter** to let Ubuntu install them. You may need to enter your password and confirm APT's package list. The terminal hides your password as you type. Answer **n** to stop.
-4. Wait for **KTileLock 0.0.2 installed**. Building and testing may take a few minutes. If you see an error instead, see [Troubleshooting](#troubleshooting).
+4. Wait for **KTileLock 0.0.2 installed**. Building and testing may take a few minutes. The installer runs fullscreen and settings tests before making changes to KDE. If you see an error instead, see [Troubleshooting](#troubleshooting).
 5. Save your work, **sign out of Plasma and sign back in**. This lets KDE load the plugin. Closing Konsole alone won't activate it.
 
 The command runs [this installer](install.sh) from the [v0.0.2 release](https://github.com/mrsau-dev/KTileLock/tree/v0.0.2). Only run it if you trust the source. It downloads the tagged code, checks your desktop, builds the plugin and tests it on a temporary desktop. Only missing system tools require administrator access. It never signs you out.
@@ -49,7 +49,7 @@ An app profile takes priority over remembered choices and the default. **Remove*
 
 ## Update
 
-Upgrading from an earlier version? Run the [install command](#install) once. Your preferences and profiles carry over. No need to uninstall first.
+Upgrading from an earlier version? Run the [install command](#install) once. Your preferences, profiles and shortcut carry over. No need to uninstall first. If setup fails while applying the update, the installer tries to restore the previous setup.
 
 KWin is the part of KDE that manages your windows. KTileLock runs inside it, so the plugin must match your KWin version. After a KWin update, rerun the install command for a compatible release and sign out and back in. The command above always installs **0.0.2**. For a newer KTileLock release, use the command in the [latest README](https://github.com/mrsau-dev/KTileLock#install).
 
@@ -72,6 +72,7 @@ Sign out and back in to finish. This removes the plugin, its backup and its mana
 | KWin files are unavailable | Run `sudo apt update` and retry. If the exact version of `kwin-dev` is unavailable, wait for matching Kubuntu packages. |
 | Unsupported KWin version or mismatched files | Use a release compatible with your KWin version. Do not bypass the version check. |
 | Custom launcher or `QT_PLUGIN_PATH` detected | The installer stops to protect your custom KDE setup. See the [developer notes](CONTRIBUTING.md#installation-details). |
+| KDE could not refresh the application menu | Sign out and back in. If the menu still looks wrong, run `kbuildsycoca6` in Konsole. KDE checks every launcher, so that command can also report problems with unrelated apps. |
 | Settings page missing | Close System Settings completely, then open it from the Plasma application menu. Starting `/usr/bin/systemsettings` directly can skip local plugins. |
 | Desktop won't start | Press **Ctrl + Alt + F3**, log in as the same user, run the [uninstall command](#uninstall) and restart the computer. |
 

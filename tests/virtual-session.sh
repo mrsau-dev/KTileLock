@@ -28,7 +28,7 @@ for ((i=0; i<100; i++)); do
     fi
     sleep 0.1
 done
-echo "Virtual KWin did not load tilefullscreen" >&2
+echo "Virtual KWin did not load KTileLock" >&2
 exit 1
 SESSION
 then

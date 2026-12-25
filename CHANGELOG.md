@@ -6,7 +6,10 @@
 
 - The installer and README now give the same KTileLock removal command, `~/.local/lib/ktilelock/uninstall.sh`.
 - Upgrades move the managed installation to the new folder while retaining preferences, shortcuts and the previous build. New downloads use the KTileLock cache.
-- Identify the KDE menu refresh in terminal output. KDE can report errors in other launchers during this step.
+- Keep unrelated KDE launcher warnings, package download lists and test application names out of successful setup output. Report menu refresh failures and warnings about KTileLock’s own launchers.
+- Show **KTileLock – Switch fullscreen mode** in KDE’s shortcut list. Existing key bindings keep working.
+- Restore managed files and KWin settings if installation fails during setup. Respect later changes to plugin switches on upgrades and refuse redirected installation directories.
+- Detect missing binaries and a missing uninstaller when checking installation status.
 
 ## 0.0.1
 

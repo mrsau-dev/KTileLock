@@ -22,8 +22,15 @@ sed "s|@PLUGIN_ROOT@|$oldBase|g" desktop/legacy-external.desktop.in >> "$legacy"
 sed "s|@PLUGIN_ROOT@|$oldBase|g;s|^Name=KTileLock$|Name=Tile Fullscreen|;s|/usr/bin/systemsettings |/usr/bin/kcmshell6 |" \
     desktop/tilefullscreen.desktop.in > "$apps/tilefullscreen.desktop"
 
+# KDE parses unrelated apps while refreshing the menu. A malformed Exec
+# field must neither leak into the setup output nor be edited by KTileLock.
+printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Other Player' \
+    'Exec=/opt/Other\ Player/program' > "$apps/other-player.desktop"
+cp "$apps/other-player.desktop" "$sandbox/original.desktop"
+
 if ! timeout 30s dbus-run-session -- bash -eu > "$sandbox/host.log" 2>&1 <<'SESSION'
-./install-user.sh settings
+./install-user.sh settings > "$HOME/register.log" 2>&1
+if grep -q 'other-player' "$HOME/register.log"; then exit 1; fi
 ./install-user.sh settings
 test ! -e "$XDG_DATA_HOME/plasma/systemsettings/externalmodules/tilefullscreen-settings.desktop"
 apps="$XDG_DATA_HOME/applications"
@@ -51,7 +58,10 @@ done
 grep -Fq "$panel" "/proc/$pid/maps"
 echo "PASS: migrated the external dialog and loaded KTileLock inside System Settings"
 
-bash desktop/panel.sh remove
+bash desktop/panel.sh remove > "$HOME/remove.log" 2>&1
+if grep -q 'other-player' "$HOME/remove.log"; then exit 1; fi
+cmp "$apps/other-player.desktop" "$HOME/original.desktop"
+echo "PASS: unrelated KDE launchers remain unchanged and out of setup output"
 test ! -e "$apps/tilefullscreen.desktop"
 test ! -e "$apps/systemsettings.desktop"
 echo '# custom' > "$apps/systemsettings.desktop"

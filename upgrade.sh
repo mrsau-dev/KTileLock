@@ -21,14 +21,17 @@ base="$HOME/.local/lib/ktilelock"
 
 if [[ ${1:-upgrade} == status ]]; then
     echo "Installed KWin $version"
-    if [[ -f $base/kwin-version ]]; then
-        echo "Plugin built for KWin $(cat "$base/kwin-version")"
-        if [[ $(cat "$base/kwin-version") != "$version" ]]; then
-            echo "Rebuild required. Run ./upgrade.sh"
-            exit 1
-        fi
-    else
-        echo "No build stamp. Run ./upgrade.sh to install a tested build."
+    if [[ ! -f $base/previous-script || ! -s $base/kwin/plugins/tilefullscreen.so ||
+          ! -s $base/plasma/kcms/systemsettings/kcm_tilefullscreen.so ||
+          ! -x $base/uninstall.sh || ! -s $base/kwin-version ]]; then
+        echo 'KTileLock is missing or incomplete. Run ./upgrade.sh to install it.'
+        exit 1
+    fi
+    built=$(<"$base/kwin-version")
+    echo "KTileLock built for KWin $built"
+    if [[ $built != "$version" ]]; then
+        echo "Rebuild required. Run ./upgrade.sh"
+        exit 1
     fi
     exit 0
 fi
@@ -53,7 +56,7 @@ if [[ -z ${SDK:-} ]]; then
             downloads=$(mktemp -d "$cache/packages.XXXXXXXX")
             trap 'rm -rf -- "$downloads"' EXIT
             cd "$downloads"
-            apt-get download "kwin-dev=$(dpkg-query -W -f='${Version}' libkwin6)" \
+            apt-get -qq download "kwin-dev=$(dpkg-query -W -f='${Version}' libkwin6)" \
                 qt6-base-dev qt6-base-dev-tools qt6-declarative-dev \
                 libkf6{config,configwidgets,coreaddons,globalaccel,i18n,kcmutils,widgetsaddons,windowsystem}-dev \
                 lib{drm,egl,epoxy,gl,wayland,xkbcommon}-dev \
@@ -77,9 +80,15 @@ if [[ $version != 6.6.* && ! -f $SDK/include/kwin/tiles/customtile.h ]]; then
     exit 1
 fi
 echo '[3/4] Building and testing in a temporary desktop. This can take a few minutes...'
-make -s -B -j2 SDK="$SDK" all test integration || {
+# The test suite prints synthetic application IDs. Keep the complete output
+# for diagnosis on failure and show only a summary on a successful setup.
+log=$(mktemp)
+trap 'rm -f -- "$log"' EXIT
+make -s -B -j2 SDK="$SDK" all test integration > "$log" 2>&1 || {
+    cat "$log" >&2
     echo 'Build or tests failed. The plugin was not installed. Check the first error above.' >&2
     exit 1
 }
+echo 'KTileLock passed the fullscreen and settings tests.'
 echo '[4/4] Installing KTileLock for your account...'
 ./install-user.sh install

@@ -77,8 +77,8 @@ check|install)
     render tilefullscreen.desktop.in > "$stage/tilefullscreen.desktop"
     desktop-file-validate "$stage/"*.desktop
     for name in "${entries[@]}"; do
-        cp "$stage/$name" "$records/$name"
-        mv -f "$stage/$name" "$apps/$name"
+        cp -T --remove-destination "$stage/$name" "$records/$name"
+        mv -fT "$stage/$name" "$apps/$name"
     done
     rm -f -- "$legacy"
     ;;
@@ -96,7 +96,20 @@ remove)
     ;;
 *) echo "Usage: $0 check|install|remove" >&2; exit 2 ;;
 esac
-echo "Refreshing KDE's application menu. KDE checks all application launchers."
-if ! kbuildsycoca6; then
-    echo "KDE could not refresh the application menu. Sign out and in to refresh it." >&2
-fi
+# KDE scans all launchers, including ones unrelated to this installation.
+# Input: none. Report warnings about our two entries and any refresh failure.
+# A stale menu can be refreshed at login, so it does not undo a valid install.
+refresh_menu() {
+    local diagnostics line
+    if ! diagnostics=$(kbuildsycoca6 2>&1); then
+        echo 'KDE could not refresh the application menu. Sign out and back in, or run kbuildsycoca6 to see details.' >&2
+    fi
+    while IFS= read -r line; do
+        case $line in
+            *"$apps/systemsettings.desktop"*|*"$apps/tilefullscreen.desktop"*)
+                printf 'KTileLock launcher warning: %s\n' "$line" >&2 ;;
+        esac
+    done <<< "$diagnostics"
+}
+
+refresh_menu
