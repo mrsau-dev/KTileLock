@@ -6,6 +6,8 @@
 #include <input.h>
 #include <pointer_input.h>
 #include <keyboard_input.h>
+#include <outline.h>
+#include <tiles/customtile.h>
 #include <cursorsource.h>
 #include <window.h>
 #include <workspace.h>
@@ -285,8 +287,12 @@ private:
         const QRectF left(100, 120, m_expected.width(), m_expected.height());
         const QRectF seam(930, 90, m_expected.width(), m_expected.height());
         const QRectF right(2700, 145, m_expected.width(), m_expected.height());
-        if (m_step != 16 && m_step != 21
+        if (m_step != 16 && m_step != 21 && m_step != 30
             && (!full || (m_video && !window->caption().contains("video playing")))) {
+            return;
+        }
+        if (m_step >= 22) {
+            checkSnap(window, frame, right);
             return;
         }
         switch (m_step) {
@@ -375,12 +381,110 @@ private:
             }
             enter(frame);
             break;
+        }
+        ++m_step;
+    }
+
+    /**
+     * @brief Exercise the Shift handoff, native outline and final tile size.
+     * @param[in] window Focused client on the private three-monitor desktop.
+     * @param[in] frame Current committed geometry.
+     * @param[in] start Expected frame before the first Shift gesture.
+     * @post Checks cancellation, both buttons, free movement after releasing
+     *       Shift, a cross-monitor snap and restoration through fullscreen.
+     */
+    void checkSnap(Window *window, const QRectF &frame, const QRectF &start)
+    {
+        const QPointF destination(1920, 400);
+        auto *root = workspace()->rootTile(workspace()->outputAt(destination));
+        if (!root) {
+            return;
+        }
+        if (!root->childCount()) {
+            root->split(Tile::LayoutDirection::Horizontal);
+        }
+        const auto *tile = root->pick(destination);
+        if (!tile || tile == root) {
+            return;
+        }
+        const auto target = tile->windowGeometry();
+        const auto *outline = workspace()->outline();
+        const bool highlighted = outline->isActive() && outline->geometry() == target.rounded();
+        const auto pressed = PointerButtonState::Pressed;
+        const auto released = PointerButtonState::Released;
+        switch (m_step) {
         case 22:
-            if (frame != right) {
+            if (frame != start) {
+                return;
+            }
+            move(frame.center());
+            modifier(true);
+            button(pressed);
+            modifier(false);
+            move(destination);
+            input()->keyboard()->processKey(KEY_LEFTSHIFT, KeyboardKeyState::Pressed, now());
+            break;
+        case 23:
+            if (!highlighted || frame.size() != start.size()) {
+                return;
+            }
+            input()->keyboard()->processKey(KEY_LEFTSHIFT, KeyboardKeyState::Released, now());
+            break;
+        case 24:
+            if (outline->isActive() || frame.size() != start.size()) {
+                return;
+            }
+            input()->keyboard()->processKey(KEY_LEFTSHIFT, KeyboardKeyState::Pressed, now());
+            break;
+        case 25:
+            if (!highlighted) {
+                return;
+            }
+            key(KEY_ESC);
+            button(released);
+            input()->keyboard()->processKey(KEY_LEFTSHIFT, KeyboardKeyState::Released, now());
+            break;
+        case 26:
+            if (outline->isActive() || frame != start) {
+                return;
+            }
+            move(frame.center());
+            modifier(true);
+            button(pressed, BTN_RIGHT);
+            modifier(false);
+            input()->keyboard()->processKey(KEY_LEFTSHIFT, KeyboardKeyState::Pressed, now());
+            break;
+        case 27:
+            if (!outline->isActive() || highlighted) {
+                return;
+            }
+            move(destination);
+            break;
+        case 28:
+            if (!highlighted || frame.size() != start.size()) {
+                return;
+            }
+            button(released, BTN_RIGHT);
+            input()->keyboard()->processKey(KEY_LEFTSHIFT, KeyboardKeyState::Released, now());
+            break;
+        case 29:
+            if (outline->isActive() || frame != target || window->fullscreenGeometryRestore() != target) {
+                return;
+            }
+            key(m_video ? KEY_ESC : KEY_F11);
+            break;
+        case 30:
+            if (window->isFullScreen() || frame != target) {
+                return;
+            }
+            enter(frame);
+            break;
+        case 31:
+            if (frame != target) {
                 return;
             }
             m_timer.stop();
-            qInfo("PASS: fullscreen drag with both buttons, three outputs, Escape, seam and re-entry");
+            qInfo("PASS: fullscreen drag, three outputs, Shift outline, Escape, tile drop and re-entry");
             break;
         }
         ++m_step;

@@ -12,19 +12,19 @@ Watch a fullscreen video in one part of your screen while you work in another. K
 2. Copy the whole line below, paste it with **Ctrl + Shift + V**, then press **Enter**. Run it as your normal user. You don't need to download the project or install Git first.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v0.3.1/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v0.4.0/install.sh | bash
 ```
 
 3. If the installer lists missing tools, type **y** and press **Enter** to let Ubuntu install them. After building and testing, it uses APT to install the local `ktilelock` package on this computer. Review the package list. Type your password in Konsole if Ubuntu asks. The terminal hides it as you type.
 4. Wait for **Enabled for your account**. Building and testing may take a few minutes. The installer runs fullscreen and settings tests before making changes to KDE. If you see an error instead, see [Troubleshooting](#troubleshooting).
 5. Save your work, **sign out of Plasma and sign back in**. This lets KDE load the plugin. Closing Konsole alone won't activate it.
 
-The command runs [this installer](install.sh) from the [v0.3.1 release](https://github.com/mrsau-dev/KTileLock/tree/v0.3.1). Only run it if you trust the source. It downloads the tagged code, checks your desktop, builds the plugin and tests it on a temporary desktop. Installing the package requires administrator access. The installer enables KTileLock for your account and never signs you out. Other users can opt in with `ktilelock enable`.
+The command runs [this installer](install.sh) from the [v0.4.0 release](https://github.com/mrsau-dev/KTileLock/tree/v0.4.0). Only run it if you trust the source. It downloads the tagged code, checks your desktop, builds the plugin and tests it on a temporary desktop. Installing the package requires administrator access. The installer enables KTileLock for your account and never signs you out. Other users can opt in with `ktilelock enable`.
 
 **Already have a local .deb?** Open Konsole in its folder. For an amd64 build of this version, run the following command.
 
 ```bash
-sudo apt install ./ktilelock_0.3.1_amd64.deb && ktilelock enable
+sudo apt install ./ktilelock_0.4.0_amd64.deb && ktilelock enable
 ```
 
 Use a package built for your KWin version. If you installed through Discover, run `ktilelock enable` as your normal desktop user to finish migration.
@@ -47,6 +47,14 @@ Focus the locked fullscreen window. Hold **Meta**, press and hold the **right mo
 You can move between monitors or leave the window across two screens. It keeps its size, so part of it may extend beyond a smaller monitor. Grab any visible part to move it again, or left-drag a visible edge without Meta to resize it. Ordinary right-clicks and playback controls still work as usual.
 
 KDE’s left-button move gesture also works. The default is **Meta + left-drag**. If you use **Alt** for KDE window actions, use **Alt + left-drag** instead. The right-button gesture always uses **Meta**.
+
+## Snap to a KDE tile while fullscreen
+
+1. Start dragging a locked fullscreen window with **Meta + right-drag** or KDE’s left-button move gesture.
+2. Keep the mouse button down. Release **Meta**, then hold **Shift**. Move the pointer over the tile you want, even on another monitor.
+3. When KDE outlines the tile, release the mouse button first. The window fits the highlighted area and stays fullscreen.
+
+Release **Shift** first to keep moving freely, or press **Esc** to cancel the drag. Use **Meta + T** to edit your KDE layout. KTileLock copies the tile’s size and position when you drop the window. You can still move it independently afterward.
 
 ## Resize while fullscreen
 

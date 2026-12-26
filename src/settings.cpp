@@ -52,7 +52,7 @@ public:
         m_tiles = option(form, tr("Use the KDE tile under the pointer if the old size is missing"));
         m_move = option(form, tr("Move locked fullscreen windows with Meta + right-drag or KDE’s move gesture"));
         m_move->setObjectName("moveLocked");
-        m_move->setToolTip(tr("Hold Meta and drag with the right mouse button. KDE’s usual left-button move gesture works too."));
+        m_move->setToolTip(tr("Drag with Meta and the right mouse button or KDE’s left-button move gesture. Hold Shift during the drag to fit a KDE tile."));
         m_resize = option(form, tr("Drag edges and corners to resize locked fullscreen windows"));
         m_resize->setObjectName("resizeLocked");
         m_lock = option(form, tr("Briefly show a padlock when locking or unlocking fullscreen"));

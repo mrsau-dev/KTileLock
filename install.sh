@@ -7,7 +7,7 @@ set -euo pipefail
 # Input: none. Output: a tested native package with per-user activation, or a nonzero exit.
 # The private staging directory and archive are removed on exit.
 install_release() {
-    local release=0.3.1
+    local release=0.4.0
     if (( EUID == 0 )); then
         echo 'Run this command from Konsole as your normal user, without sudo.' >&2
         return 1

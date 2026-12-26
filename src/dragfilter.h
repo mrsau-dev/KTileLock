@@ -11,7 +11,9 @@
 #include <effect/effecthandler.h>
 #include <input_event.h>
 #include <options.h>
+#include <outline.h>
 #include <pointer_input.h>
+#include <tiles/customtile.h>
 #include <wayland_server.h>
 #include <window.h>
 #include <workspace.h>
@@ -41,7 +43,10 @@ public:
     {
         m_preview.setInterval(16);
         m_preview.setSingleShot(true);
-        connect(&m_preview, &QTimer::timeout, this, &DragFilter::preview);
+        connect(&m_preview, &QTimer::timeout, this, [this] { updateDrag(false); });
+        // Shift can change while the pointer is stationary.
+        connect(KWin::input(), &KWin::InputRedirection::keyboardModifiersChanged,
+                this, &DragFilter::updateTile);
         connect(KWin::workspace(), &KWin::Workspace::windowActivated, this, &DragFilter::reset);
         // A layout change invalidates anchors. A window crossing a seam does not.
         connect(KWin::workspace(), &KWin::Workspace::outputsChanged, this, &DragFilter::reset);
@@ -96,6 +101,7 @@ public:
         }
         m_preview.stop();
         m_target.clear();
+        clearTile();
         m_edges = {};
         if (m_mouse && m_mouse->source() == &m_shape) {
             m_mouse->setSource(m_previous);
@@ -142,7 +148,7 @@ public:
                 return false;
             }
             m_position = event->position;
-            preview();
+            updateDrag(true);
             if (m_target && m_last != m_start) {
                 m_target->setFullscreenGeometryRestore(m_last);
             }
@@ -255,20 +261,70 @@ private:
     }
 
     /**
+     * @brief End a tile preview on key release, drop or cancellation.
+     * @post Hides only the outline we set. KWin shares it with other actions.
+     */
+    void clearTile()
+    {
+        if (m_outline && m_outline->geometry() == m_tile.rounded()) {
+            m_outline->hide();
+        }
+        m_outline.clear();
+        m_tile = {};
+    }
+
+    /**
+     * @brief Resolve the current desktop's tile under the global pointer.
+     * @pre Called on modifier changes and drag updates, including release.
+     * @post Shows KWin's outline for Shift moves only. Retains geometry,
+     *       never a tile pointer that a layout edit could invalidate.
+     */
+    void updateTile()
+    {
+        if (m_button == Qt::NoButton || m_mode != DragMode::Move || !m_target
+            || !KWin::input()->keyboardModifiers().testFlag(Qt::ShiftModifier)) {
+            clearTile();
+            return;
+        }
+        auto *ws = KWin::workspace();
+        auto *output = ws->outputAt(m_position);
+        const auto *root = output ? ws->rootTile(output) : nullptr;
+        const KWin::Tile *tile = root && root->childCount() ? root->pick(m_position) : root;
+        auto *outline = ws->outline();
+        if (!tile || tile->childCount() || !tile->windowGeometry().isValid() || !outline
+            || (outline->isActive() && (!m_outline || outline->geometry() != m_tile.rounded()))) {
+            clearTile();
+            return;
+        }
+        const auto frame = tile->windowGeometry();
+        if (frame != m_tile || !outline->isActive()) {
+            m_tile = frame;
+            m_outline = outline;
+            outline->show(frame.rounded());
+        }
+    }
+
+    /**
      * @brief Request the latest position or size using the fixed press anchor.
+     * @param[in] dropping True for the final button release. A Shift preview
+     *            changes the size only on drop, never while crossing tiles.
      * @post Updates only the fullscreen geometry. A lost target cancels the
      *       interaction. Restore geometry changes only on successful release.
      */
-    void preview()
+    void updateDrag(bool dropping)
     {
         if (!validDrag()) {
             reset();
             return;
         }
+        updateTile();
         const QPointF offset = m_position - m_origin;
-        const QRectF next = m_mode == DragMode::Move
-            ? movedFrame(m_start, offset)
-            : dragFrame(m_start, m_area, m_edges, offset, m_target->minSize(), m_target->maxSize());
+        QRectF next;
+        if (m_mode == DragMode::Resize) {
+            next = dragFrame(m_start, m_area, m_edges, offset, m_target->minSize(), m_target->maxSize());
+        } else {
+            next = dropping && m_tile.isValid() ? QRectF(m_tile) : movedFrame(m_start, offset);
+        }
         if (next != m_last) {
             m_last = next;
             m_target->moveResize(next);
@@ -351,5 +407,7 @@ private:
     QRectF m_area; ///< Resize bounds including any existing overhang at press time.
     QRectF m_start; ///< Original frame for anchoring and cancellation.
     QRectF m_last; ///< Last requested frame, independent of client latency.
+    QPointer<KWin::Outline> m_outline; ///< Shared KWin outline while previewing a tile.
+    KWin::RectF m_tile; ///< Proposed drop frame, empty during free movement.
 };
 }

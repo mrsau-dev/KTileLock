@@ -60,7 +60,7 @@ else
 fi
 app=$!
 trap 'kill "$app" "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
-for ((i=0;i<200;i++)); do
+for ((i=0;i<270;i++)); do
     kill -0 "$app" "$pid"
     if grep -qE '^PASS: (fullscreen drag|disabled movement)' "$HOME/resize.log"; then
         if [[ $client == qt ]]; then

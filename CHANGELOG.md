@@ -2,6 +2,10 @@
 
 [VERSION](VERSION) contains the current release number. Each release has a matching Git tag with a leading `v`. Changes made before the first public release are grouped into the initial entry.
 
+## 0.4.0
+
+- Hold Shift during a locked fullscreen move to preview the KDE tile under the pointer. Release the mouse to fit the window to that tile, or release Shift to continue moving freely.
+
 ## 0.3.1
 
 - Fix locked fullscreen dragging with Meta + right mouse button. Keep ordinary right-clicks available to the app.
