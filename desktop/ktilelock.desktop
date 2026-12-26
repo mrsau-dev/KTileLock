@@ -2,7 +2,7 @@
 Type=Application
 Name=KTileLock
 Comment=Configure fullscreen modes, shortcuts and application profiles
-Exec=/usr/bin/bash "@PLUGIN_ROOT@/desktop/plugin-path.sh" settings kcm_tilefullscreen
+Exec=/usr/bin/systemsettings kcm_tilefullscreen
 Icon=preferences-system-windows
 Terminal=false
 Categories=Qt;KDE;Settings;DesktopSettings;

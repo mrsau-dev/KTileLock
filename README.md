@@ -15,11 +15,19 @@ Watch a fullscreen video in one part of your screen while you work in another. K
 curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v0.0.3/install.sh | bash
 ```
 
-3. If the installer lists missing tools, type **y** and press **Enter** to let Ubuntu install them. You may need to enter your password and confirm APT's package list. The terminal hides your password as you type. Answer **n** to stop.
-4. Wait for **KTileLock 0.0.3 installed**. Building and testing may take a few minutes. The installer runs fullscreen and settings tests before making changes to KDE. If you see an error instead, see [Troubleshooting](#troubleshooting).
+3. If the installer lists missing tools, type **y** and press **Enter** to let Ubuntu install them. After building and testing, it uses APT to install the local `ktilelock` package on this computer. Review the package list. Type your password in Konsole if Ubuntu asks. The terminal hides it as you type.
+4. Wait for **Enabled for your account**. Building and testing may take a few minutes. The installer runs fullscreen and settings tests before making changes to KDE. If you see an error instead, see [Troubleshooting](#troubleshooting).
 5. Save your work, **sign out of Plasma and sign back in**. This lets KDE load the plugin. Closing Konsole alone won't activate it.
 
-The command runs [this installer](install.sh) from the [v0.0.3 release](https://github.com/mrsau-dev/KTileLock/tree/v0.0.3). Only run it if you trust the source. It downloads the tagged code, checks your desktop, builds the plugin and tests it on a temporary desktop. Only missing system tools require administrator access. It never signs you out.
+The command runs [this installer](install.sh) from the [v0.0.3 release](https://github.com/mrsau-dev/KTileLock/tree/v0.0.3). Only run it if you trust the source. It downloads the tagged code, checks your desktop, builds the plugin and tests it on a temporary desktop. Installing the package requires administrator access. The installer enables KTileLock for your account and never signs you out. Other users can opt in with `ktilelock enable`.
+
+**Already have a local .deb?** Open Konsole in its folder. For an amd64 build of this version, run the following command.
+
+```bash
+sudo apt install ./ktilelock_0.0.3_amd64.deb && ktilelock enable
+```
+
+Use a package built for your KWin version. If you installed through Discover, run `ktilelock enable` as your normal desktop user to finish migration.
 
 ## First use
 
@@ -52,21 +60,21 @@ An app profile takes priority over remembered choices and the default. **Remove*
 
 ## Update
 
-Upgrading from an earlier version? Run the [install command](#install) once. Your preferences, profiles and shortcut carry over. No need to uninstall first. If setup fails while applying the update, the installer tries to restore the previous setup.
+Run the [install command](#install) again. KTileLock keeps your preferences, profiles and shortcut. When migrating from an older per-user install, it backs up the managed files under `~/.local/state/ktilelock/`. It retires its old KWin startup override and local System Settings launcher after the package is installed. Custom edits stop migration for review.
 
-KWin is the part of KDE that manages your windows. KTileLock runs inside it, so the plugin must match your KWin version. After a KWin update, rerun the install command for a compatible release and sign out and back in. The command above always installs **0.0.3**. For a newer KTileLock release, use the command in the [latest README](https://github.com/mrsau-dev/KTileLock#install).
+KDE discovers both modules in its standard Qt 6 plugin directories. KTileLock no longer sets `QT_PLUGIN_PATH`, edits the KWin user service or replaces the System Settings launcher. Other plugin paths can change independently.
 
-KTileLock now adds its own folder to KWin’s plugin search path at each login. Other plugins such as KWorkspaceRecall keep their own folders. After updating from 0.0.2, sign out and back in once for the change to take effect.
+KWin's native plugin interface is version-specific. After a KWin update, run `ktilelock status`. Rebuild using the install command if the versions differ. Save your work, sign out and sign back in.
 
 ## Uninstall
 
-Open Konsole and paste this command. It works offline after installing version 0.0.3.
+To disable KTileLock only for your account, run `ktilelock disable` and sign out and back in. To remove the package **for all users**, run this command in Konsole.
 
 ```bash
-~/.local/lib/ktilelock/uninstall.sh
+ktilelock uninstall
 ```
 
-Sign out and back in to finish. This removes the plugin, its backup and its managed settings entries. It restores the previous legacy script setting where recorded. It keeps your preferences, downloaded build files and Ubuntu packages.
+Review APT’s removal list before confirming. Sign out and back in to finish. Preferences, migration backups and downloaded build files are kept. The command restores the previous script switch for your account when the original script still exists.
 
 ## Troubleshooting
 
@@ -78,8 +86,8 @@ Sign out and back in to finish. This removes the plugin, its backup and its mana
 | Unsupported KWin version or mismatched files | Use a release compatible with your KWin version. Do not bypass the version check. |
 | Custom launcher or KWin service file detected | The installer stops to protect your custom KDE setup. See the [developer notes](CONTRIBUTING.md#installation-details). |
 | KDE could not refresh the application menu | Sign out and back in. If the menu still looks wrong, run `kbuildsycoca6` in Konsole. KDE checks every launcher, so that command can also report problems with unrelated apps. |
-| Settings page missing | Close System Settings completely, then open it from the Plasma application menu. Starting `/usr/bin/systemsettings` directly can skip local plugins. |
-| Desktop won't start | Press **Ctrl + Alt + F3**, log in as the same user, run the [uninstall command](#uninstall) and restart the computer. |
+| Settings page missing | Close System Settings completely, then open it from the Plasma application menu. Run `ktilelock status` to check the installed package and KWin version. |
+| Desktop won't start | Press **Ctrl + Alt + F3**, log in as the same user, run `ktilelock disable` and restart the computer. |
 
 Games, XWayland apps and players that create a separate fullscreen window may behave differently. Theater mode on a website may never ask KDE for fullscreen. KTileLock doesn't reopen apps or restore your desktop after a restart.
 

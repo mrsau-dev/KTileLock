@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Per-account activation for a system package. No root maintainer script
+# ever writes to a user's home or restarts the Wayland compositor.
+set -euo pipefail
+umask 077
+prefix=$(dirname "$(dirname "$(realpath "$0")")")
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/ktilelock"
+dropin="$config/systemd/user/plasma-kwin_wayland.service.d/70-tilefullscreen.conf"
+options=(--file kwinrc --group Plugins)
+pluginKey=tilefullscreenEnabled
+scriptKey=fullscreenpreviousEnabled
+legacy=
+files=()
+
+# Input: explanation of an unsafe or incomplete operation. Print and exit.
+stop() {
+    echo "KTileLock: $*" >&2
+    exit 1
+}
+
+# Input: a plugin key. Print the exact setting, or 'absent' for an unset key.
+setting() {
+    QT_QPA_PLATFORM=offscreen kreadconfig6 "${options[@]}" --key "$1" --default absent
+}
+
+# Inputs: key and previously recorded setting. Update only that KWin key.
+write_setting() {
+    local value=$2
+    if [[ $value == absent ]]; then value=--delete; fi
+    QT_QPA_PLATFORM=offscreen kwriteconfig6 "${options[@]}" --key "$1" "$value"
+}
+
+# Input: legacy file. Queue only regular files in the expected directory.
+# Refuse links or redirected subdirectories instead of moving their targets.
+queue_file() {
+    local file=$1
+    if [[ ! -e $file && ! -L $file ]]; then return; fi
+    [[ -f $file && ! -L $file ]] || stop "Check the unexpected path $file."
+    if [[ $file == "$legacy/"* ]]; then
+        [[ $(realpath "$file") == "$(realpath "$legacy")/${file#"$legacy/"}" ]] ||
+            stop "Check the redirected path $file."
+    fi
+    files+=("$file")
+}
+
+# No arguments. Validate old installation records before any system or user
+# changes. Only retire exact copies of KTileLock's old launcher and service.
+preflight() {
+    local dir name digest
+    local subdir
+    for dir in "$HOME/.local/lib/"{ktilelock,tilefullscreen}; do
+        [[ -f $dir/previous-script ]] || continue
+        [[ -z $legacy && ! -L $dir && -f $dir/kwin/plugins/tilefullscreen.so ]] ||
+            stop 'Cannot identify a unique previous installation.'
+        legacy=$dir
+    done
+    if [[ -z $legacy ]]; then
+        [[ ! -e $dropin && ! -L $dropin ]] || stop "Unmanaged KWin configuration at $dropin."
+        return 0
+    fi
+    for subdir in "$legacy"{,/previous}/{kwin,kwin/plugins,plasma,plasma/kcms,plasma/kcms/systemsettings} \
+        "$legacy"/{previous,desktop,launchers}; do
+        [[ ! -L $subdir ]] || stop "Preserving a redirected directory at $subdir."
+    done
+    for name in systemsettings.desktop tilefullscreen.desktop; do
+        if [[ -e $apps/$name || -L $apps/$name ]]; then
+            cmp -s "$apps/$name" "$legacy/launchers/$name" ||
+                stop "Preserving your customized launcher $apps/$name."
+            queue_file "$apps/$name"
+        fi
+    done
+    if [[ -e $dropin || -L $dropin ]]; then
+        queue_file "$dropin"
+        # v0.0.0–2 assigned one path. The short-lived local 0.0.3 preview
+        # used a startup helper. Never remove a user-edited service file.
+        digest=$(sha256sum < "$dropin")
+        case ${digest%% *} in
+            5c8b85eb52bd73b5f75da94c3061b0e1199494c8b8b6d31af7cc477d246b5ccb|\
+            6d42927acb7fec9661e6c66714cfe8caf636ef8b2bf4db0026bade3223f8d8fd|\
+            4b18d068e1ec4c2c51755ecfb8372705f8ff7ba3237bd90d8e63727dfba90910) ;;
+            *) stop "Preserving your custom KWin configuration at $dropin." ;;
+        esac
+    fi
+    for name in {,previous/}{kwin/plugins/tilefullscreen.so,plasma/kcms/systemsettings/kcm_tilefullscreen.so,kwin-version} \
+        desktop/{kwin.conf,panel.sh,paths.sh,plugin-path.sh,tilefullscreen.desktop.in,legacy-external.desktop.in} \
+        launchers/{systemsettings,tilefullscreen}.desktop uninstall.sh previous-plugin previous-script; do
+        queue_file "$legacy/$name"
+    done
+}
+
+# No arguments. Fail before migration if the package is incomplete or was
+# compiled for a different KWin plugin interface. Print the compatible build.
+check_build() {
+    local runtime plugins
+    runtime=$(dpkg-query -W -f='${Version}' libkwin6)
+    runtime=${runtime#*:}
+    plugins="$prefix/lib/@MULTIARCH@/qt6/plugins"
+    [[ -s $plugins/kwin/plugins/tilefullscreen.so &&
+       -s $plugins/plasma/kcms/systemsettings/kcm_tilefullscreen.so &&
+       -s $prefix/share/ktilelock/kwin-version ]] || stop 'Missing package files. Reinstall KTileLock.'
+    [[ $(<"$prefix/share/ktilelock/kwin-version") == "${runtime%%-*}" ]] ||
+        stop 'Your KWin version changed. Rebuild KTileLock before enabling it.'
+    echo "KTileLock $(<"$prefix/share/ktilelock/VERSION") installed for KWin ${runtime%%-*}."
+}
+
+# No arguments. Restore archived files and both KWin switches on a failed
+# migration. Never overwrite a new file created during the operation.
+recover() {
+    local path
+    echo "Activation failed. Restoring the old setup from $backup." >&2
+    for path in "${files[@]}"; do
+        if [[ -f $backup$path ]]; then
+            mv -nT -- "$backup$path" "$path" || echo "Restore $path from $backup." >&2
+        fi
+    done
+    if [[ $createdRecord == true ]]; then rm -f -- "$state/original" || true; fi
+    write_setting "$pluginKey" "$beforePlugin" || true
+    write_setting "$scriptKey" "$beforeScript" || true
+    if [[ -n $legacy ]]; then systemctl --user daemon-reload || true; fi
+    exit 1
+}
+
+# No arguments. Retire only managed files, keep rollback copies outside KDE's
+# search paths, and activate this account without changing other accounts.
+enable() {
+    # The EXIT trap runs after function locals go out of scope.
+    local path
+    check_build
+    preflight
+    beforePlugin=$(setting "$pluginKey")
+    beforeScript=$(setting "$scriptKey")
+    mkdir -p "$state"
+    [[ ! -L $state ]] || stop "Unexpected state directory $state."
+    createdRecord=false
+    if [[ ! -e $state/original ]]; then
+        local originalPlugin=$beforePlugin originalScript=$beforeScript record
+        if [[ -n $legacy ]]; then
+            originalScript=$(<"$legacy/previous-script")
+            originalPlugin=absent
+            if [[ -f $legacy/previous-plugin ]]; then originalPlugin=$(<"$legacy/previous-plugin"); fi
+        fi
+        record=$(mktemp "$state/settings.XXXXXXXX")
+        printf '%s\n%s\n' "$originalPlugin" "$originalScript" > "$record"
+        mv -T -- "$record" "$state/original"
+        createdRecord=true
+    fi
+    backup=
+    if [[ -n $legacy ]]; then
+        backup=$(mktemp -d "$state/migration.XXXXXXXX")
+        echo "Backing up the previous user installation in $backup"
+    fi
+    trap recover EXIT
+    for path in "${files[@]}"; do
+        mkdir -p "$(dirname "$backup$path")"
+        mv -T -- "$path" "$backup$path"
+    done
+    if [[ -n $legacy ]]; then systemctl --user daemon-reload; fi
+    write_setting "$pluginKey" true
+    if [[ $beforeScript == true ]]; then write_setting "$scriptKey" false; fi
+    trap - EXIT
+    if [[ -n $legacy ]]; then
+        for dir in "$legacy"{,/previous}/{kwin/plugins,kwin,plasma/kcms/systemsettings,plasma/kcms,plasma} \
+            "$legacy"/{desktop,launchers,previous} "$legacy"; do
+            rmdir -- "$dir" 2>/dev/null || true
+        done
+    fi
+    kbuildsycoca6 >/dev/null 2>&1 || echo 'KDE will refresh its menu at your next login.' >&2
+    echo 'Enabled for your account. Save your work, then sign out and back in.'
+    echo 'Open System Settings → Window Management → KTileLock.'
+    echo 'To uninstall, run: ktilelock uninstall'
+}
+
+# No arguments. Remove the package via APT and restore only the invoking
+# account's unchanged switches. Keep profiles, history and migration backups.
+uninstall() {
+    local -a original
+    sudo apt-get remove ktilelock
+    if [[ -f $state/original ]]; then
+        mapfile -t original < "$state/original"
+        if [[ $(setting "$pluginKey") == true ]]; then write_setting "$pluginKey" "${original[0]}"; fi
+        if [[ $(setting "$scriptKey") == false && ${original[1]} == true &&
+              -f $apps/../kwin/scripts/fullscreenprevious/metadata.json ]]; then
+            write_setting "$scriptKey" true
+        fi
+        rm -- "$state/original"
+    fi
+    echo 'KTileLock removed. Sign out and back in to finish.'
+}
+
+(( EUID != 0 )) || stop 'Use your normal desktop account.'
+case ${1:-status} in
+    check) preflight ;;
+    enable) enable ;;
+    disable) write_setting "$pluginKey" false; echo 'Disabled for this account at the next login.' ;;
+    status) check_build; echo "Enabled in KWin settings: $(setting "$pluginKey")" ;;
+    uninstall) uninstall ;;
+    *) stop 'Usage: ktilelock [status|enable|disable|uninstall]' ;;
+esac

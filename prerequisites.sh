@@ -44,6 +44,9 @@ systemctl --user is-active --quiet plasma-kwin_wayland.service ||
 declare -A missing=()
 require_tool g++ build-essential
 require_tool make build-essential
+require_tool dpkg-shlibdeps dpkg-dev
+require_tool dpkg-gencontrol dpkg-dev
+require_tool dpkg-architecture dpkg-dev
 require_tool qdbus6 qdbus-qt6
 require_tool dbus-run-session dbus-daemon
 require_tool desktop-file-validate desktop-file-utils

@@ -5,8 +5,9 @@
 ## 0.0.3
 
 - Show a centered padlock for 800 ms and fade it out over 200 ms when fullscreen locks to a window. Turn it off from the KTileLock settings page.
-- Keep KTileLock available alongside other local KWin plugins, including KWorkspaceRecall. Build the search path at startup and preserve paths inherited by System Settings.
-- Upgrade the original KTileLock service configuration automatically. Keep custom configurations and other plugins’ files untouched.
+- Install both native modules through a local Debian package. KDE uses its standard directories, independent of changes to `QT_PLUGIN_PATH`.
+- Installation now needs administrator authentication. Enable or disable the plugin per account. Use `ktilelock uninstall` for computer-wide removal.
+- Back up earlier per-user installations and retire their KWin service override and launcher copies. Preserve user settings and other plugins.
 
 ## 0.0.2
 

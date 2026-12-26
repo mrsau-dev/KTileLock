@@ -4,7 +4,7 @@
 # Keep the call at the end so a truncated pipe cannot run half a setup script.
 set -euo pipefail
 
-# Input: none. Output: a tested per-user installation, or a nonzero exit.
+# Input: none. Output: a tested native package with per-user activation, or a nonzero exit.
 # The private staging directory and archive are removed on exit.
 install_release() {
     local release=0.0.3

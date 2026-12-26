@@ -8,7 +8,7 @@ upgrade)
     echo '[1/4] Checking your desktop and build tools...'
     bash ./prerequisites.sh
     ;;
-status) ;;
+status) exec /usr/bin/ktilelock status ;;
 *) echo 'Usage: ./upgrade.sh [status|upgrade]' >&2; exit 2 ;;
 esac
 runtime=$(dpkg-query -W -f='${Version}' libkwin6) || {
@@ -17,24 +17,6 @@ runtime=$(dpkg-query -W -f='${Version}' libkwin6) || {
 }
 runtime="${runtime#*:}"
 version="${runtime%%-*}"
-base="$HOME/.local/lib/ktilelock"
-
-if [[ ${1:-upgrade} == status ]]; then
-    echo "Installed KWin $version"
-    if [[ ! -f $base/previous-script || ! -s $base/kwin/plugins/tilefullscreen.so ||
-          ! -s $base/plasma/kcms/systemsettings/kcm_tilefullscreen.so ||
-          ! -x $base/uninstall.sh || ! -s $base/kwin-version ]]; then
-        echo 'KTileLock is missing or incomplete. Run ./upgrade.sh to install it.'
-        exit 1
-    fi
-    built=$(<"$base/kwin-version")
-    echo "KTileLock built for KWin $built"
-    if [[ $built != "$version" ]]; then
-        echo "Rebuild required. Run ./upgrade.sh"
-        exit 1
-    fi
-    exit 0
-fi
 echo "[2/4] Preparing development files for KWin $version..."
 if [[ $version != 6.6.* && -z ${SDK:-} && ! -f /usr/include/kwin/tiles/customtile.h ]]; then
     echo "KWin $version needs compatible tile headers. This release was tested on 6.6.7." >&2
@@ -84,11 +66,11 @@ echo '[3/4] Building and testing in a temporary desktop. This can take a few min
 # for diagnosis on failure and show only a summary on a successful setup.
 log=$(mktemp)
 trap 'rm -f -- "$log"' EXIT
-make -s -B -j2 SDK="$SDK" all test integration > "$log" 2>&1 || {
+make -s -B -j2 SDK="$SDK" all test integration package > "$log" 2>&1 || {
     cat "$log" >&2
     echo 'Build or tests failed. The plugin was not installed. Check the first error above.' >&2
     exit 1
 }
 echo 'KTileLock passed the fullscreen and settings tests.'
-echo '[4/4] Installing KTileLock for your account...'
+echo '[4/4] Installing the tested KTileLock package for this computer...'
 ./install-user.sh install

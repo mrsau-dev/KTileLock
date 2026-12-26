@@ -83,5 +83,13 @@ build/settings-test: tests/settings.cpp src/preferences.h
 integration: $(KCM) build/settings-test
 
 .PHONY: installer-test
-installer-test: all
+installer-test: package
 	bash tests/installer.sh
+
+.PHONY: package
+package: all
+	./packaging/build-deb.sh
+
+.PHONY: native-test
+native-test: package build/wayland-test
+	bash tests/native-path.sh

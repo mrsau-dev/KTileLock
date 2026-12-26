@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=tests/session-home.sh
 source tests/session-home.sh
-export QT_PLUGIN_PATH="$PWD/build" LIBGL_ALWAYS_SOFTWARE=1
+export LIBGL_ALWAYS_SOFTWARE=1
+if [[ ${KTILELOCK_TEST_NATIVE:-} != 1 ]]; then export QT_PLUGIN_PATH="$PWD/build"; fi
 mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME"
 printf '[Plugins]\ntilefullscreenEnabled=true\n' > "$XDG_CONFIG_HOME/kwinrc"
 
