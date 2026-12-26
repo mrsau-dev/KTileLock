@@ -115,9 +115,12 @@ private:
             if (!full || frame != m_original || (m_video && !window->caption().contains("video playing"))) {
                 return;
             }
-            move(frame.center());
-            button(pressed);
-            button(released);
+            // The Qt client counts ordinary clicks. A video would pause on this click.
+            if (!m_video) {
+                move(frame.center());
+                button(pressed);
+                button(released);
+            }
             move({frame.right() - 2, right});
             break;
         case 3: {
