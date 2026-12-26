@@ -6,6 +6,7 @@
 #include <QProcess>
 #include <QResizeEvent>
 #include <QScreen>
+#include <QKeyEvent>
 #include <QTimer>
 #include <QRasterWindow>
 #include <QPainter>
@@ -31,6 +32,9 @@ public:
     {
         resize(800, 480);
         show();
+        if (qEnvironmentVariableIsSet("CHECK_RESIZE")) {
+            return; // The compositor-side test drives F11 and the pointer.
+        }
         if (qEnvironmentVariableIsSet("CHECK_WINDOWED")) {
             checkWindowed();
             runSteps();
@@ -198,6 +202,32 @@ private:
     }
 
 protected:
+    /**
+     * @brief Respond to F11 as a browser would in the isolated drag test.
+     * @param[in] event Key press delivered by the virtual compositor.
+     * @post Switches fullscreen on F11. Reports any leaked cancellation key.
+     */
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        if (event->key() == Qt::Key_F11) {
+            visibility() == FullScreen ? showNormal() : showFullScreen();
+        } else if (event->key() == Qt::Key_Escape) {
+            qWarning("Unexpected resize cancellation key");
+        }
+    }
+
+    /**
+     * @brief Count client clicks separately from compositor resize presses.
+     * @param[in] event Button event in client coordinates.
+     * @post Prints one marker per client press for the private test runner.
+     */
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton) {
+            qInfo("Client left press");
+        }
+    }
+
     /**
      * @brief Paint a visible surface so the compositor can map the probe.
      * @par Input

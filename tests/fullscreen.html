@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<meta charset="utf-8">
+<title>KTileLock video test</title>
+<style>
+  body { margin: 0; background: #172432; }
+  button { position: fixed; inset: 0; font-size: 22px; }
+</style>
+<video muted playsinline></video>
+<button>Play fullscreen test video</button>
+<script>
+  // Keep browser tests offline. Produce fresh video frames on a local stream.
+  const canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 360;
+  const ctx = canvas.getContext('2d');
+  const video = document.querySelector('video');
+  video.srcObject = canvas.captureStream(24);
+  setInterval(() => {
+    ctx.fillStyle = '#172432';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#4caef5';
+    ctx.fillRect(0, 350, (performance.now() / 10) % canvas.width, 10);
+  }, 42);
+  // A real click supplies the browser's required fullscreen user activation.
+  document.querySelector('button').onclick = () => {
+    video.play();
+    video.requestFullscreen();
+  };
+  // Expose playback and fullscreen status to the isolated compositor probe.
+  setInterval(() => {
+    document.title = document.fullscreenElement === video && !video.paused && video.currentTime > 0
+      ? 'KTileLock video playing' : 'KTileLock video test';
+  }, 100);
+</script>

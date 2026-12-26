@@ -5,6 +5,7 @@
 #include "geometry.h"
 #include "preferences.h"
 #include "lockindicator.h"
+#include "resizefilter.h"
 #include <scene/windowitem.h>
 
 #include <plugin.h>
@@ -113,6 +114,16 @@ public:
     {
         m_pendingLock = false;
         m_indicator.reset();
+    }
+
+    /**
+     * @brief Check the current mode without touching window geometry.
+     * @return True only for stable confined fullscreen with resizing enabled.
+     */
+    bool canResize() const
+    {
+        return m_preferences.resizeLocked && m_confined && m_window->isFullScreen()
+            && m_window->isRequestedFullScreen() && !m_window->isDeleted();
     }
 
 private:
@@ -325,6 +336,10 @@ public:
         const auto track = [this](Window *window) {
             if (window->isNormalWindow() && !m_controllers.contains(window)) {
                 m_controllers.insert(window, new Controller(window, m_preferences, this));
+                // A transition invalidates both the original anchor and the cursor.
+                const auto endResize = [this, window] { m_resize.forget(window); };
+                connect(window, &Window::fullScreenChanged, this, endResize);
+                connect(window, &Window::outputChanged, this, endResize);
             }
         };
         connect(ws, &KWin::Workspace::windowAdded, this, track);
@@ -334,6 +349,7 @@ public:
          * @post Removes and deletes its controller if one exists. KWin owns the window.
          */
         connect(ws, &KWin::Workspace::windowRemoved, this, [this](Window *window) {
+            m_resize.forget(window);
             delete m_controllers.take(window);
         });
         for (Window *window : ws->windows()) {
@@ -351,6 +367,7 @@ public:
          */
         connect(m_action, &QAction::triggered, this, [this, ws] {
             if (auto *controller = m_controllers.value(ws->activeWindow())) {
+                m_resize.reset();
                 controller->toggle();
             }
         });
@@ -385,6 +402,9 @@ private Q_SLOTS:
                 controller->cancelIndicator();
             }
         }
+        if (!next.resizeLocked) {
+            m_resize.reset();
+        }
         m_preferences = next;
         if (reset) {
             for (auto *controller : std::as_const(m_controllers)) {
@@ -398,6 +418,11 @@ private:
     Preferences m_preferences = Preferences::load(); ///< Cached outside the resize path.
     /// Controllers owned by this plugin, indexed by the windows they observe.
     QHash<Window *, Controller *> m_controllers;
+    /// Ignore panels, untracked windows and fullscreen requests still in flight.
+    ResizeFilter m_resize{[this](Window *window) {
+        const auto *controller = m_controllers.value(window);
+        return controller && controller->canResize();
+    }};
 };
 
 /**

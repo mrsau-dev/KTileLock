@@ -1,0 +1,7 @@
+{
+    "KPlugin": {
+        "Name": "KTileLock virtual resize test",
+        "EnabledByDefault": false,
+        "License": "GPL-2.0-or-later"
+    }
+}

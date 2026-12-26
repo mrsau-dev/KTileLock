@@ -3,6 +3,7 @@
  *  @brief Check placement and fallback rules without starting a compositor.
  */
 #include "geometry.h"
+#include "resizegeometry.h"
 #include <cassert>
 
 /**
@@ -39,4 +40,36 @@ int main()
     const auto last = confinedRect(monitor, {}, {}, 7039);
     assert(first.left() == monitor.left() && last.right() == monitor.right());
     assert(first.right() == middle.left() && middle.right() == last.left());
+
+    using TileFullscreen::resizeEdges;
+    using TileFullscreen::dragFrame;
+    const QRectF frame(-1500, 100, 900, 600);
+    const QSizeF minimum(160, 100), maximum(4000, 3000);
+    assert(!resizeEdges(frame, frame.center()));
+    assert(!resizeEdges(frame, {-600, 300}));
+    assert(!resizeEdges(frame, {-1501, 100}));
+    assert(resizeEdges(frame, {-1498, 102}) == (Qt::LeftEdge | Qt::TopEdge));
+    for (Qt::Edge horizontal : {Qt::LeftEdge, Qt::RightEdge}) {
+        for (Qt::Edge vertical : {Qt::TopEdge, Qt::BottomEdge}) {
+            const int dx = horizontal == Qt::LeftEdge ? -1 : 1;
+            const int dy = vertical == Qt::TopEdge ? -1 : 1;
+            const QPointF grip = frame.center() + QPointF(448 * dx, 298 * dy);
+            assert(resizeEdges(frame, grip) == (horizontal | vertical));
+            assert(resizeEdges(frame, {grip.x(), frame.center().y()}) == horizontal);
+            assert(resizeEdges(frame, {frame.center().x(), grip.y()}) == vertical);
+            const auto larger = dragFrame(frame, other, horizontal | vertical,
+                                          {dx * 75.0, dy * 25.0}, minimum, maximum);
+            assert(larger.size() == QSizeF(975, 625));
+            assert(larger.center() == frame.center() + QPointF(dx * 37.5, dy * 12.5));
+            const auto smaller = dragFrame(frame, other, horizontal | vertical,
+                                           {-dx * 9999.0, -dy * 9999.0}, minimum, maximum);
+            assert(smaller.size() == minimum);
+            assert(frame.contains(smaller));
+        }
+    }
+    assert(dragFrame(frame, other, Qt::RightEdge, {300, 90}, minimum, {920, 660}).width() == 920);
+    assert(dragFrame(frame, other, Qt::TopEdge, {100, -500}, minimum, maximum).top() == 0);
+    const auto widest = dragFrame(left, monitor, Qt::RightEdge, {8000, 0}, minimum, maximum * 2);
+    assert(TileFullscreen::usable(widest, monitor) && monitor.contains(widest));
+    assert(widest.height() == left.height() && widest.width() == monitor.width() - 1);
 }

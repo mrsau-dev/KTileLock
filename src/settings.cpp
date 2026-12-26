@@ -50,6 +50,8 @@ public:
         m_persist = option(form, tr("Reuse the last choice when reopening an app"));
         connect(m_remember, &QCheckBox::toggled, m_persist, &QWidget::setEnabled);
         m_tiles = option(form, tr("Use the KDE tile under the pointer if the old size is missing"));
+        m_resize = option(form, tr("Drag edges and corners to resize locked fullscreen windows"));
+        m_resize->setObjectName("resizeLocked");
         m_lock = option(form, tr("Briefly show a padlock when locking or unlocking fullscreen"));
         m_lock->setObjectName("showLock");
         m_notify = option(form, tr("Show a notification when switching modes"));
@@ -152,6 +154,7 @@ public:
         m_values.remember = m_remember->isChecked();
         m_values.persist = m_persist->isChecked();
         m_values.followTiles = m_tiles->isChecked();
+        m_values.resizeLocked = m_resize->isChecked();
         m_values.showLock = m_lock->isChecked();
         m_values.notify = m_notify->isChecked();
         if (!m_values.save(m_clear->isChecked())) {
@@ -203,6 +206,7 @@ private:
         m_persist->setEnabled(values.remember);
         m_persist->setChecked(values.persist);
         m_tiles->setChecked(values.followTiles);
+        m_resize->setChecked(values.resizeLocked);
         m_lock->setChecked(values.showLock);
         m_notify->setChecked(values.notify);
         m_shortcut->setKeySequence(QKeySequence::fromString(values.shortcut, QKeySequence::PortableText));
@@ -249,6 +253,7 @@ private:
     QCheckBox *m_remember; ///< Per-window memory.
     QCheckBox *m_persist; ///< Per-application history.
     QCheckBox *m_tiles; ///< Consult the current KDE tile layout.
+    QCheckBox *m_resize; ///< Allow edge drags while locked in fullscreen.
     QCheckBox *m_lock; ///< Draw the current mode on a toggle or confined entry.
     QCheckBox *m_notify; ///< Manual switch feedback.
     QCheckBox *m_clear; ///< Pending history reset.

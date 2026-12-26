@@ -40,6 +40,9 @@ int main(int argc, char **argv)
     auto *set = root->findChild<QPushButton *>("setProfile");
     auto *remove = root->findChild<QPushButton *>("removeProfile");
     assert(id && mode && list && set && remove);
+    auto *resize = root->findChild<QCheckBox *>("resizeLocked");
+    assert(resize && resize->isChecked());
+    resize->click();
     auto *lock = root->findChild<QCheckBox *>("showLock");
     assert(lock && lock->isChecked());
     lock->click();
@@ -49,6 +52,7 @@ int main(int argc, char **argv)
     assert(panel->needsSave() && list->topLevelItemCount() == 1);
     panel->save();
     assert(!Preferences::load().showLock);
+    assert(!Preferences::load().resizeLocked);
     assert(Preferences::load().profiles.value("org.example.tileprobe"));
     list->setCurrentItem(list->topLevelItem(0));
     remove->click();
@@ -57,6 +61,7 @@ int main(int argc, char **argv)
     assert(list->topLevelItemCount() == 1 && !panel->needsSave());
     panel->defaults();
     assert(lock->isChecked() && !Preferences::load().showLock);
+    assert(resize->isChecked() && !Preferences::load().resizeLocked);
     assert(!list->topLevelItemCount() && panel->needsSave());
     assert(Preferences::load().profiles.size() == 1);
     qInfo("PASS: settings module, profile editing, Apply, Reset and Defaults");

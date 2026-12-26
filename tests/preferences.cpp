@@ -33,6 +33,8 @@ int main()
     assert(!prefs.initial(id));
     prefs.remember = true;
     assert(prefs.showLock);
+    assert(prefs.resizeLocked);
+    prefs.resizeLocked = false;
     prefs.showLock = false;
     assert(!prefs.notify);
     prefs.notify = true;
@@ -41,6 +43,7 @@ int main()
     assert(prefs.save());
     auto restored = Preferences::load();
     assert(restored.notify && !restored.showLock);
+    assert(!restored.resizeLocked);
     assert(!restored.initial(id) && restored.initial("org.kde.haruna"));
     restored.record(id, false);
     assert(Preferences::load().saved.value(id));

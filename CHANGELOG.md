@@ -2,6 +2,11 @@
 
 [VERSION](VERSION) contains the current release number. Each release has a matching Git tag with a leading `v`. Changes made before the first public release are grouped into the initial entry.
 
+## 0.2.0
+
+- Drag a locked fullscreen window by an edge or corner to resize it. The new frame is reused when leaving fullscreen.
+- Turn edge resizing off in System Settings if an application needs the entire window for input.
+
 ## 0.1.0
 
 - Use Meta + F11 before fullscreen to lock or unlock the active window without moving or resizing it. The same shortcut still switches modes while fullscreen.

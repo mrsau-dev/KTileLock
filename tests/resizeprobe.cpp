@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/** @file
+ *  @brief Drive pointer events only in a dedicated virtual KWin test process.
+ */
+#include <plugin.h>
+#include <input.h>
+#include <pointer_input.h>
+#include <keyboard_input.h>
+#include <cursorsource.h>
+#include <window.h>
+#include <workspace.h>
+#include <wayland_server.h>
+#include <wayland/seat.h>
+#include <QCoreApplication>
+#include <QTimer>
+#include <linux/input-event-codes.h>
+
+namespace
+{
+using namespace KWin;
+
+/// Virtual input source, compiled only into the independent test fixture.
+class ResizeProbe final : public Plugin
+{
+public:
+    /**
+     * @brief Wait for the private test window to map.
+     * @post A timer advances the deterministic drag sequence. Never connects
+     *       to another process or sends input to the host compositor.
+     */
+    ResizeProbe()
+    {
+        // The headless backend has no physical mouse to announce to clients.
+        waylandServer()->seat()->setHasPointer(true);
+        connect(&m_timer, &QTimer::timeout, this, &ResizeProbe::advance);
+        m_timer.start(450);
+    }
+
+private:
+    /**
+     * @brief Obtain a monotonic timestamp for a test event.
+     * @return Microseconds since the steady clock epoch.
+     */
+    static std::chrono::microseconds now()
+    {
+        using namespace std::chrono;
+        return duration_cast<microseconds>(steady_clock::now().time_since_epoch());
+    }
+
+    /**
+     * @brief Place the virtual pointer at a global coordinate.
+     * @param[in] point Test position on the sole virtual output.
+     * @post Completes one motion frame via KWin's normal input filters.
+     */
+    static void move(QPointF point)
+    {
+        input()->pointer()->processMotionAbsolute(point, now());
+        input()->pointer()->processFrame();
+    }
+
+    /**
+     * @brief Press or release the virtual left button.
+     * @param[in] state Button state to dispatch.
+     * @post KWin processes a complete button frame.
+     */
+    static void button(PointerButtonState state)
+    {
+        input()->pointer()->processButton(BTN_LEFT, state, now());
+        input()->pointer()->processFrame();
+    }
+
+    /**
+     * @brief Send one key to the virtual window.
+     * @param[in] code Linux key code for Escape or F11.
+     * @post Delivers a matched press and release.
+     */
+    static void key(quint32 code)
+    {
+        input()->keyboard()->processKey(code, KeyboardKeyState::Pressed, now());
+        input()->keyboard()->processKey(code, KeyboardKeyState::Released, now());
+    }
+
+    /**
+     * @brief Verify each committed frame before sending the next input.
+     * @post Stops with a diagnostic on a mismatch. Success requires live
+     *       resize, cancellation, release, and windowed restoration.
+     */
+    void advance()
+    {
+        auto *window = workspace()->activeWindow();
+        if (!window || !window->isNormalWindow()) {
+            return;
+        }
+        const QRectF frame = window->frameGeometry();
+        const bool full = window->isFullScreen();
+        const auto right = frame.center().y();
+        const auto pressed = PointerButtonState::Pressed;
+        const auto released = PointerButtonState::Released;
+        qInfo() << "Resize test" << m_step << frame << full;
+        if (m_video && !window->caption().contains("KTileLock video")) {
+            return;
+        }
+        switch (m_step) {
+        case 0:
+            if (full || frame.width() > 1400 || frame.width() < 300) {
+                return;
+            }
+            window->moveResize({140, 100, 800, 500});
+            break;
+        case 1:
+            m_original = frame;
+            enter(frame);
+            break;
+        case 2:
+            if (!full || frame != m_original || (m_video && !window->caption().contains("video playing"))) {
+                return;
+            }
+            move(frame.center());
+            button(pressed);
+            button(released);
+            move({frame.right() - 2, right});
+            break;
+        case 3: {
+            if (qEnvironmentVariable("KTILELOCK_RESIZE_DISABLED") == "1") {
+                // With the feature off, even a grip press belongs to the client.
+                button(pressed);
+                move({frame.right() - 80, right});
+                button(released);
+                break;
+            }
+            auto *cursor = qobject_cast<ShapeCursorSource *>(Cursors::self()->mouse()->source());
+            if (!cursor || cursor->shape() != CursorShape(Qt::SizeHorCursor).name()) {
+                qWarning() << "Resize cursor missing" << (cursor ? cursor->shape() : QByteArray());
+                return;
+            }
+            button(pressed);
+            // A burst must resize from the original press, without adding
+            // each sample to a stale frame or dropping the last position.
+            for (int dx = 1; dx <= 80; ++dx) {
+                move({frame.right() - 2 + dx, right});
+            }
+            break;
+        }
+        case 4:
+            if (qEnvironmentVariable("KTILELOCK_RESIZE_DISABLED") == "1") {
+                if (full && frame == m_original) {
+                    m_timer.stop();
+                    qInfo("PASS: disabled resizing leaves edge drags with the client");
+                }
+                return;
+            }
+            if (!full || frame != m_original.adjusted(0, 0, 80, 0)) {
+                return;
+            }
+            key(KEY_ESC);
+            button(released);
+            break;
+        case 5:
+            if (!full || frame != m_original) {
+                return;
+            }
+            move(frame.topLeft() + QPointF(2, 2));
+            button(pressed);
+            move(frame.topLeft() - QPointF(48, 28));
+            break;
+        case 6:
+            if (!full || frame != m_original.adjusted(-50, -30, 0, 0)) {
+                return;
+            }
+            m_expected = m_original.adjusted(-70, -45, 0, 0);
+            move(m_expected.topLeft() + QPointF(2, 2));
+            button(released);
+            break;
+        case 7:
+            if (!full || frame != m_expected || QRectF(window->fullscreenGeometryRestore()) != frame
+                || (m_video && !window->caption().contains("video playing"))) {
+                return;
+            }
+            key(m_video ? KEY_ESC : KEY_F11);
+            break;
+        case 8:
+            if (full || frame != m_expected) {
+                return;
+            }
+            enter(frame);
+            break;
+        case 9:
+            if (!full || frame != m_expected || (m_video && !window->caption().contains("video playing"))) {
+                return;
+            }
+            m_timer.stop();
+            qInfo("PASS: resize cursor, live edge, Escape, anchored corner, exit and re-entry");
+            break;
+        }
+        ++m_step;
+    }
+
+    /**
+     * @brief Request fullscreen through the same control as a user.
+     * @param[in] frame Normal window containing the local video button.
+     * @post Clicks the page for a video test or presses F11 for a whole window.
+     */
+    void enter(const QRectF &frame) const
+    {
+        if (m_video) {
+            move(frame.center());
+            button(PointerButtonState::Pressed);
+            button(PointerButtonState::Released);
+        } else {
+            key(KEY_F11);
+        }
+    }
+
+    const bool m_video = qEnvironmentVariable("KTILELOCK_VIDEO_TEST") == "1"; ///< Local video mode.
+    QTimer m_timer; ///< Allow real clients time to commit each configure.
+    int m_step = 0; ///< Current action or pending assertion.
+    QRectF m_original; ///< Initial normal frame.
+    QRectF m_expected; ///< Expected final restore frame.
+};
+
+/// Guard the input fixture against loading in any normal desktop.
+class ResizeFactory final : public PluginFactory
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID PluginFactory_iid FILE "resizeprobe.json")
+    Q_INTERFACES(KWin::PluginFactory)
+public:
+    /**
+     * @brief Require the test's private output and dedicated socket name.
+     * @return A probe only when explicitly enabled in a virtual compositor.
+     */
+    std::unique_ptr<Plugin> create() const override
+    {
+        const auto args = QCoreApplication::arguments();
+        if (!args.contains("--virtual") || !args.contains("ktilelock-resize-test")
+            || qEnvironmentVariable("KTILELOCK_VIRTUAL_PROBE") != "1") {
+            return {};
+        }
+        return std::make_unique<ResizeProbe>();
+    }
+};
+}
+#include "resizeprobe.moc"
