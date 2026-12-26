@@ -32,13 +32,15 @@ int main()
     prefs.remember = false;
     assert(!prefs.initial(id));
     prefs.remember = true;
+    assert(prefs.showLock);
+    prefs.showLock = false;
     assert(!prefs.notify);
     prefs.notify = true;
     prefs.profiles.insert(id, false);
     prefs.profiles.insert("org.kde.haruna", true);
     assert(prefs.save());
     auto restored = Preferences::load();
-    assert(restored.notify);
+    assert(restored.notify && !restored.showLock);
     assert(!restored.initial(id) && restored.initial("org.kde.haruna"));
     restored.record(id, false);
     assert(Preferences::load().saved.value(id));

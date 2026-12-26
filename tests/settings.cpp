@@ -6,6 +6,7 @@
 #include <KCModule>
 #include <KPluginFactory>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QPushButton>
@@ -39,11 +40,15 @@ int main(int argc, char **argv)
     auto *set = root->findChild<QPushButton *>("setProfile");
     auto *remove = root->findChild<QPushButton *>("removeProfile");
     assert(id && mode && list && set && remove);
+    auto *lock = root->findChild<QCheckBox *>("showLock");
+    assert(lock && lock->isChecked());
+    lock->click();
     id->setCurrentText("org.example.tileprobe");
     mode->setCurrentIndex(1);
     set->click();
     assert(panel->needsSave() && list->topLevelItemCount() == 1);
     panel->save();
+    assert(!Preferences::load().showLock);
     assert(Preferences::load().profiles.value("org.example.tileprobe"));
     list->setCurrentItem(list->topLevelItem(0));
     remove->click();
@@ -51,6 +56,7 @@ int main(int argc, char **argv)
     panel->load();
     assert(list->topLevelItemCount() == 1 && !panel->needsSave());
     panel->defaults();
+    assert(lock->isChecked() && !Preferences::load().showLock);
     assert(!list->topLevelItemCount() && panel->needsSave());
     assert(Preferences::load().profiles.size() == 1);
     qInfo("PASS: settings module, profile editing, Apply, Reset and Defaults");

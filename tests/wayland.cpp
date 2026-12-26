@@ -60,6 +60,10 @@ public:
             require(width() == m_screenWidth, "Initial mode should use the whole output");
             toggle();
         });
+        // The lock must leave keyboard focus intact through its hold and fade.
+        for (int i = 0; i < 3; ++i) {
+            step([this] { require(isActive(), "Lock indicator took keyboard focus"); });
+        }
         // Verify the shortcut reduced the width, then return to windowed mode.
         step([this] {
             require(width() < m_screenWidth, "Shortcut did not confine the window");

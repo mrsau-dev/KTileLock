@@ -4,6 +4,8 @@
  */
 #include "geometry.h"
 #include "preferences.h"
+#include "lockindicator.h"
+#include <scene/windowitem.h>
 
 #include <plugin.h>
 #include <window.h>
@@ -22,6 +24,7 @@
 namespace TileFullscreen
 {
 using KWin::Window;
+Q_LOGGING_CATEGORY(indicatorLog, "ktilelock.indicator", QtWarningMsg)
 
 /// Owns one window’s mode and signal connections until removal or plugin unload.
 class Controller final : public QObject
@@ -43,6 +46,7 @@ public:
         resetMode();
         remember();
         connect(window, &Window::frameGeometryChanged, this, &Controller::remember);
+        connect(window, &Window::frameGeometryChanged, this, &Controller::confirmLock);
         connect(window, &Window::frameGeometryAboutToChange, this, &Controller::onRequest);
         /**
          * @brief Handle clients that commit fullscreen without a pending resize.
@@ -58,6 +62,7 @@ public:
             if (m_confined && m_window->isFullScreen() && m_window->isRequestedFullScreen()) {
                 apply();
             }
+            updateIndicator();
         });
     }
 
@@ -73,6 +78,7 @@ public:
             m_confined = !m_confined;
             m_preferences.record(applicationId(), m_confined);
             apply();
+            updateIndicator();
             if (m_preferences.notify) {
                 auto message = QDBusMessage::createMethodCall("org.kde.plasmashell",
                     "/org/kde/osdService", "org.kde.osdService", "showText");
@@ -95,7 +101,48 @@ public:
         }
     }
 
+    /**
+     * @brief Discard pending and visible feedback. No input arguments.
+     * @post A later geometry change cannot show an obsolete lock.
+     */
+    void cancelIndicator()
+    {
+        m_pendingLock = false;
+        m_indicator.reset();
+    }
+
 private:
+    /**
+     * @brief Arm feedback on lock or remembered entry, never ordinary resizing.
+     * @post Unlock and fullscreen exit cancel any active feedback immediately.
+     */
+    void updateIndicator()
+    {
+        cancelIndicator();
+        m_pendingLock = m_preferences.showLock && m_confined && m_window->isFullScreen()
+            && m_window->isRequestedFullScreen();
+        confirmLock();
+    }
+
+    /**
+     * @brief Wait for the Wayland client to leave monitor-sized fullscreen.
+     * @post Shows at most one indicator per lock, inside the committed window.
+     *       A pending resize or missing scene cannot trigger a monitor-wide flash.
+     */
+    void confirmLock()
+    {
+        if (!m_pendingLock || !m_window->isFullScreen() || !m_window->isRequestedFullScreen()) {
+            return;
+        }
+        auto *item = m_window->windowItem();
+        if (!item || !usable(m_window->frameGeometry(), output())) {
+            return;
+        }
+        m_pendingLock = false;
+        m_indicator = std::make_unique<LockIndicator>();
+        m_indicator->show(item->windowContainer());
+    }
+
     /**
      * @brief Identify the window independently of its title.
      * @return Normalized resource class or desktop ID, empty for unknown clients.
@@ -223,6 +270,8 @@ private:
     bool m_resetOnExit = false; ///< Defer policy changes until an active video exits.
     /// Recursion guard set only during the synchronous moveResize call.
     bool m_applying = false;
+    bool m_pendingLock = false; ///< Wait for a committed confined frame.
+    std::unique_ptr<LockIndicator> m_indicator; ///< Exists only for a locked window.
 };
 
 /**
@@ -305,6 +354,11 @@ private Q_SLOTS:
         const bool reset = next.confined != m_preferences.confined
             || next.remember != m_preferences.remember || next.persist != m_preferences.persist
             || next.profiles != m_preferences.profiles || next.saved != m_preferences.saved;
+        if (!next.showLock) {
+            for (auto *controller : std::as_const(m_controllers)) {
+                controller->cancelIndicator();
+            }
+        }
         m_preferences = next;
         if (reset) {
             for (auto *controller : std::as_const(m_controllers)) {

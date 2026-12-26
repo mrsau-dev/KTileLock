@@ -18,6 +18,7 @@ struct Preferences
     bool confined = false; ///< Initial mode for an unknown application.
     bool remember = true; ///< Keep each window's explicit choice while it exists.
     bool followTiles = true; ///< Consult the active desktop layout for missing frames.
+    bool showLock = true; ///< Briefly confirm confined fullscreen inside its window.
     bool notify = false; ///< Show the Plasma overlay after a manual switch.
     bool persist = true; ///< Reuse choices across application and session restarts.
     QMap<QString, bool> profiles; ///< Explicit startup modes override history.
@@ -76,6 +77,7 @@ struct Preferences
         result.confined = file.value("General/Confined", result.confined).toBool();
         result.remember = file.value("General/Remember", result.remember).toBool();
         result.followTiles = file.value("General/FollowTiles", result.followTiles).toBool();
+        result.showLock = file.value("General/ShowLock", result.showLock).toBool();
         result.notify = file.value("General/Notify", result.notify).toBool();
         result.persist = file.value("General/Persist", result.persist).toBool();
         result.profiles = modes(file, "Profiles");
@@ -95,6 +97,7 @@ struct Preferences
         file.setValue("General/Confined", confined);
         file.setValue("General/Remember", remember);
         file.setValue("General/FollowTiles", followTiles);
+        file.setValue("General/ShowLock", showLock);
         file.setValue("General/Notify", notify);
         file.setValue("General/Persist", persist);
         file.remove("Profiles");

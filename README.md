@@ -28,6 +28,8 @@ The command runs [this installer](install.sh) from the [v0.0.3 release](https://
 3. While fullscreen, press **Meta + F11**. **Meta** is usually the key with the Windows logo. The video should now fill only the space your browser occupied.
 4. Press **Meta + F11** again for the entire monitor. Use the player's exit button or the browser's **F11** to leave fullscreen.
 
+A padlock appears in the center of the window when fullscreen locks, including when KTileLock remembers a previous choice. It stays for 800 ms and fades over 200 ms. You can keep clicking and typing.
+
 The shortcut only works while the app is fullscreen. KTileLock remembers the mode you chose. To watch two videos side by side, use two separate browser windows and repeat these steps in each. Some websites pause playback when you switch windows.
 
 ## Settings
@@ -41,6 +43,7 @@ Open **System Settings → Window Management → KTileLock** from the Plasma app
 | Remember the last mode in each window | On | Two open windows can remember different modes. |
 | Reuse the last choice when reopening an app | On | New windows can inherit the last choice for that app. Requires window memory. |
 | Use the KDE tile under the pointer | On | If the previous frame is missing, try the KDE tile layout. Without a usable tile or frame, use a third of the screen. |
+| Briefly show a padlock | On | Show a lock inside the window when confined fullscreen starts. |
 | Show a notification | Off | Show a brief message when you switch modes. |
 
 **Example:** To keep Brave inside its window, choose `brave-browser` under **Application profiles**, select **Previous window size**, click **Set profile**, then **Apply**. Open a new Brave window to try it. This affects all sites in Brave. You can still switch modes in individual windows.

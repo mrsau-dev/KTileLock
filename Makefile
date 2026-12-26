@@ -30,7 +30,7 @@ build/plugin.moc: src/plugin.cpp build/metadata.json $(KWIN)/config-kwin.h
 	mkdir -p build
 	$(MOC) -Ibuild -I$(KWIN) -I$(QT) -I$(QT)/QtCore $< -o $@
 
-$(PLUGIN): src/plugin.cpp src/geometry.h src/preferences.h build/plugin.moc $(wildcard vendor/kwin/*/*.h)
+$(PLUGIN): src/plugin.cpp src/geometry.h src/lockindicator.h src/preferences.h build/plugin.moc $(wildcard vendor/kwin/*/*.h)
 	mkdir -p $(@D)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -shared -Wl,-z,defs,-z,now -o $@ $< \
 	  -l:libkwin.so.6 -l:libQt6DBus.so.6 -l:libKF6GlobalAccel.so.6 -l:libQt6Gui.so.6 -l:libQt6Core.so.6
@@ -44,7 +44,12 @@ build/preferences-test: tests/preferences.cpp src/preferences.h
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG -o $@ $< -l:libQt6Core.so.6
 
-test: check-version build/geometry-test build/preferences-test
+build/indicator-test: tests/indicator.cpp src/lockindicator.h
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG -o $@ $< -l:libQt6Gui.so.6 -l:libQt6Core.so.6
+
+test: check-version build/geometry-test build/preferences-test build/indicator-test
+	./build/indicator-test
 	./build/preferences-test
 	./build/geometry-test
 

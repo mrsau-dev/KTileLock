@@ -4,6 +4,7 @@
 
 ## 0.0.3
 
+- Show a centered padlock for 800 ms and fade it out over 200 ms when fullscreen locks to a window. Turn it off from the KTileLock settings page.
 - Keep KTileLock available alongside other local KWin plugins, including KWorkspaceRecall. Build the search path at startup and preserve paths inherited by System Settings.
 - Upgrade the original KTileLock service configuration automatically. Keep custom configurations and other plugins’ files untouched.
 
