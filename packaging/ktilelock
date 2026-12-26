@@ -23,7 +23,7 @@ stop() {
 
 # Input: a plugin key. Print the exact setting, or 'absent' for an unset key.
 setting() {
-    QT_QPA_PLATFORM=offscreen kreadconfig6 "${options[@]}" --key "$1" --default absent
+    QT_QPA_PLATFORM=offscreen timeout -k 1s 5s kreadconfig6 "${options[@]}" --key "$1" --default absent
 }
 
 # Inputs: key and previously recorded setting. Update only that KWin key.
@@ -67,9 +67,11 @@ preflight() {
     done
     for name in systemsettings.desktop tilefullscreen.desktop; do
         if [[ -e $apps/$name || -L $apps/$name ]]; then
-            cmp -s "$apps/$name" "$legacy/launchers/$name" ||
-                stop "Preserving your customized launcher $apps/$name."
             queue_file "$apps/$name"
+            if [[ ! -f $legacy/launchers/$name || -L $legacy/launchers/$name ]] ||
+                ! cmp -s "$apps/$name" "$legacy/launchers/$name"; then
+                stop "Preserving your customized launcher $apps/$name."
+            fi
         fi
     done
     if [[ -e $dropin || -L $dropin ]]; then
@@ -94,16 +96,49 @@ preflight() {
 # No arguments. Fail before migration if the package is incomplete or was
 # compiled for a different KWin plugin interface. Print the compatible build.
 check_build() {
-    local runtime plugins
+    local runtime plugins release
     runtime=$(dpkg-query -W -f='${Version}' libkwin6)
     runtime=${runtime#*:}
     plugins="$prefix/lib/@MULTIARCH@/qt6/plugins"
     [[ -s $plugins/kwin/plugins/tilefullscreen.so &&
        -s $plugins/plasma/kcms/systemsettings/kcm_tilefullscreen.so &&
-       -s $prefix/share/ktilelock/kwin-version ]] || stop 'Missing package files. Reinstall KTileLock.'
+       -s $prefix/share/ktilelock/kwin-version &&
+       -s $prefix/share/ktilelock/VERSION ]] || stop 'Missing package files. Reinstall KTileLock.'
     [[ $(<"$prefix/share/ktilelock/kwin-version") == "${runtime%%-*}" ]] ||
         stop 'Your KWin version changed. Rebuild KTileLock before enabling it.'
-    echo "KTileLock $(<"$prefix/share/ktilelock/VERSION") installed for KWin ${runtime%%-*}."
+    release=$(<"$prefix/share/ktilelock/VERSION")
+    [[ $release =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop 'Invalid package version. Reinstall KTileLock.'
+    echo "KTileLock $release installed for KWin ${runtime%%-*}."
+}
+
+# No arguments. Compare the installed package with the live compositor.
+# An older plugin can identify itself to KWin without exporting a version.
+# A missing session bus tells us nothing about whether the plugin loaded.
+status() {
+    local enabled installed running loaded
+    check_build
+    installed=$(<"$prefix/share/ktilelock/VERSION")
+    enabled=$(setting "$pluginKey") || stop 'Could not read your KWin settings.'
+    echo "Enabled in KWin settings: $enabled"
+    if running=$(timeout -k 1s 3s qdbus6 org.kde.KWin /KTileLock org.kde.KTileLock.version 2>/dev/null) &&
+        [[ $running =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        echo "Running in KWin: $running"
+        if [[ $running == "$installed" && $enabled == true ]]; then return; fi
+    elif ! loaded=$(timeout -k 1s 3s qdbus6 org.kde.KWin /Plugins org.freedesktop.DBus.Properties.Get \
+        org.kde.KWin.Plugins LoadedPlugins 2>/dev/null); then
+        echo 'Could not contact KWin. Run ktilelock status inside your Plasma session.'
+        return 1
+    elif grep -Fxq tilefullscreen <<< "$loaded"; then
+        echo 'KTileLock is loaded, but this session did not report a version.'
+    else
+        echo 'KTileLock is not loaded in this session.'
+        if [[ $enabled != true ]]; then return; fi
+    fi
+    if [[ $enabled == true ]]; then
+        echo "Save your work, then sign out and back in to load KTileLock $installed."
+    else
+        echo 'Sign out and back in to finish disabling KTileLock.'
+    fi
 }
 
 # No arguments. Restore archived files and both KWin switches on a failed
@@ -177,11 +212,20 @@ enable() {
 # account's unchanged switches. Keep profiles, history and migration backups.
 uninstall() {
     local -a original
-    sudo apt-get remove ktilelock
-    if [[ -f $state/original ]]; then
+    local plugin='' script='' switchPattern='^(true|false|1|0|on|off|yes|no|absent)$'
+    if [[ -e $state/original || -L $state/original ]]; then
+        [[ -f $state/original && ! -L $state/original && ! -L $state ]] ||
+            stop "Check the unexpected settings record $state/original."
         mapfile -t original < "$state/original"
-        if [[ $(setting "$pluginKey") == true ]]; then write_setting "$pluginKey" "${original[0]}"; fi
-        if [[ $(setting "$scriptKey") == false && ${original[1]} == true &&
+        [[ ${#original[@]} == 2 && ${original[0],,} =~ $switchPattern &&
+            ${original[1],,} =~ $switchPattern ]] || stop "Check the saved settings in $state/original."
+        plugin=$(setting "$pluginKey") || stop 'Could not read your KWin settings.'
+        script=$(setting "$scriptKey") || stop 'Could not read your KWin settings.'
+    fi
+    sudo apt-get remove ktilelock
+    if [[ -n ${plugin:-} ]]; then
+        if [[ $plugin == true ]]; then write_setting "$pluginKey" "${original[0]}"; fi
+        if [[ $script == false && ${original[1]} == true &&
               -f $apps/../kwin/scripts/fullscreenprevious/metadata.json ]]; then
             write_setting "$scriptKey" true
         fi
@@ -195,7 +239,7 @@ case ${1:-status} in
     check) preflight ;;
     enable) enable ;;
     disable) write_setting "$pluginKey" false; echo 'Disabled for this account at the next login.' ;;
-    status) check_build; echo "Enabled in KWin settings: $(setting "$pluginKey")" ;;
+    status) status ;;
     uninstall) uninstall ;;
     *) stop 'Usage: ktilelock [status|enable|disable|uninstall]' ;;
 esac

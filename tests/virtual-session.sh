@@ -9,6 +9,9 @@ export LIBGL_ALWAYS_SOFTWARE=1
 if [[ ${KTILELOCK_TEST_NATIVE:-} != 1 ]]; then export QT_PLUGIN_PATH="$PWD/build"; fi
 mkdir -m 700 "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME"
 printf '[Plugins]\ntilefullscreenEnabled=true\n' > "$XDG_CONFIG_HOME/kwinrc"
+# An explicit profile keeps manual toggles local to this window. Editing a
+# different app must not silently revert the user's choice to this profile.
+printf '[Profiles]\norg.example.windowed=false\n' > "$XDG_CONFIG_HOME/tilefullscreenrc"
 
 if ! dbus-run-session -- bash -eu > "$sandbox/session.log" 2>&1 <<'SESSION'
 QT_LOGGING_RULES='ktilelock.indicator.debug=true' kwin_wayland --virtual --width 5120 --height 1440 --socket tile-test \
@@ -21,7 +24,11 @@ for ((i=0; i<100; i++)); do
     if qdbus6 org.kde.KWin /Plugins org.freedesktop.DBus.Properties.Get \
         org.kde.KWin.Plugins LoadedPlugins 2>/dev/null | grep -qx tilefullscreen; then
         export QT_QPA_PLATFORM=wayland
-        CHECK_WINDOWED=1 PROBE_APP=org.example.windowed timeout 15s ./build/wayland-test
+        running=$(qdbus6 org.kde.KWin /KTileLock org.kde.KTileLock.version)
+        [[ $running == "$(<VERSION)" ]] || { echo "Unexpected running version $running" >&2; exit 1; }
+        echo "PASS: running KTileLock $running reports its own version"
+        CHECK_PROFILE_EDIT=1 CHECK_WINDOWED=1 PROBE_APP=org.example.windowed timeout 15s ./build/wayland-test
+        echo 'PASS: changing an unrelated profile preserved a manual lock'
         timeout 35s ./build/wayland-test
         CHECK_CONFINED=1 timeout 8s ./build/wayland-test
         timeout 8s ./build/settings-test
@@ -36,7 +43,7 @@ echo "Virtual KWin did not load KTileLock" >&2
 exit 1
 SESSION
 then
-    grep -E "PASS:|Step |test|tilefullscreen|[Ss]egmentation|[Ee]rror:" "$sandbox/session.log" >&2 || true
+    grep -E "PASS:|Step |test|tilefullscreen|KTileLock|Unexpected running version|[Ss]egmentation|[Ee]rror:" "$sandbox/session.log" >&2 || true
     exit 1
 fi
 # Markers bound the windowed actions so fullscreen badges cannot mask a

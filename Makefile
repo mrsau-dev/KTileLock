@@ -32,7 +32,7 @@ build/plugin.moc: src/plugin.cpp build/metadata.json $(KWIN)/config-kwin.h
 
 $(PLUGIN): src/plugin.cpp src/geometry.h src/draggeometry.h src/dragfilter.h src/lockindicator.h src/preferences.h build/plugin.moc $(wildcard vendor/kwin/*/*.h)
 	mkdir -p $(@D)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -shared -Wl,-z,defs,-z,now -o $@ $< \
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -DKTILELOCK_VERSION=\"$$(cat VERSION)\" -shared -Wl,-z,defs,-z,now -o $@ $< \
 	  -l:libkwin.so.6 -l:libQt6DBus.so.6 -l:libKF6GlobalAccel.so.6 -l:libQt6Gui.so.6 -l:libQt6Core.so.6
 	sed -n 's/^#define KWIN_PLUGIN_VERSION_STRING "\(.*\)"/\1/p' $(KWIN)/config-kwin.h > build/kwin-version
 
@@ -53,9 +53,9 @@ test: check-version build/geometry-test build/preferences-test build/indicator-t
 	./build/preferences-test
 	./build/geometry-test
 
-build/wayland-test: tests/wayland.cpp
+build/wayland-test: tests/wayland.cpp src/preferences.h
 	mkdir -p build
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $< -l:libQt6Gui.so.6 -l:libQt6Core.so.6
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $< -l:libQt6Gui.so.6 -l:libQt6DBus.so.6 -l:libQt6Core.so.6
 
 .PHONY: integration
 integration: $(PLUGIN) build/wayland-test

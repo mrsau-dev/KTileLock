@@ -39,6 +39,9 @@ for ((i=0; i<250; i++)); do
     if list=$(qdbus6 org.kde.KWin /Plugins org.freedesktop.DBus.Properties.Get \
         org.kde.KWin.Plugins LoadedPlugins 2>/dev/null) && grep -qx tilefullscreen <<< "$list"; then
         if [[ -n $peer ]]; then grep -Fxq "$peer" <<< "$list"; fi
+        "$HOME/package/usr/bin/ktilelock" status > "$HOME/status"
+        grep -Fxq "Running in KWin: $(<VERSION)" "$HOME/status"
+        echo 'PASS: package status verified the running plugin version'
         echo 'PASS: packaged KTileLock discovered alongside 5000 extra directories'
         export QT_QPA_PLATFORM=wayland
         timeout 45s ./build/wayland-test

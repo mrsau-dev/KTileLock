@@ -12,19 +12,19 @@ Watch a fullscreen video in one part of your screen while you work in another. K
 2. Copy the whole line below, paste it with **Ctrl + Shift + V**, then press **Enter**. Run it as your normal user. You don't need to download the project or install Git first.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v0.4.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v0.4.1/install.sh | bash
 ```
 
 3. If the installer lists missing tools, type **y** and press **Enter** to let Ubuntu install them. After building and testing, it uses APT to install the local `ktilelock` package on this computer. Review the package list. Type your password in Konsole if Ubuntu asks. The terminal hides it as you type.
 4. Wait for **Enabled for your account**. Building and testing may take a few minutes. The installer runs fullscreen and settings tests before making changes to KDE. If you see an error instead, see [Troubleshooting](#troubleshooting).
 5. Save your work, **sign out of Plasma and sign back in**. This lets KDE load the plugin. Closing Konsole alone won't activate it.
 
-The command runs [this installer](install.sh) from the [v0.4.0 release](https://github.com/mrsau-dev/KTileLock/tree/v0.4.0). Only run it if you trust the source. It downloads the tagged code, checks your desktop, builds the plugin and tests it on a temporary desktop. Installing the package requires administrator access. The installer enables KTileLock for your account and never signs you out. Other users can opt in with `ktilelock enable`.
+The command runs [this installer](install.sh) from the [v0.4.1 release](https://github.com/mrsau-dev/KTileLock/tree/v0.4.1). Only run it if you trust the source. It downloads the tagged code, checks your desktop, builds the plugin and tests it on a temporary desktop. Installing the package requires administrator access. The installer enables KTileLock for your account and never signs you out. Other users can opt in with `ktilelock enable`.
 
 **Already have a local .deb?** Open Konsole in its folder. For an amd64 build of this version, run the following command.
 
 ```bash
-sudo apt install ./ktilelock_0.4.0_amd64.deb && ktilelock enable
+sudo apt install ./ktilelock_0.4.1_amd64.deb && ktilelock enable
 ```
 
 Use a package built for your KWin version. If you installed through Discover, run `ktilelock enable` as your normal desktop user to finish migration.
@@ -92,7 +92,15 @@ Run the [install command](#install) again. KTileLock keeps your preferences, pro
 
 KDE discovers both modules in its standard Qt 6 plugin directories. KTileLock no longer sets `QT_PLUGIN_PATH`, edits the KWin user service or replaces the System Settings launcher. Other plugin paths can change independently.
 
-KWin's native plugin interface is version-specific. After a KWin update, run `ktilelock status`. Rebuild using the install command if the versions differ. Save your work, sign out and sign back in.
+To check an upgrade, run this command inside your Plasma session.
+
+```bash
+ktilelock status
+```
+
+Compare the installed version with **Running in KWin**. If both match and the plugin is enabled, the update is active. If KWin is running an older version or cannot report one yet, save your work, sign out and sign back in. Locking the screen keeps the same session running.
+
+If the installed version itself is still old, check that the installer finished and that you approved the package installation. If the command reports a KWin compatibility error after a system update, rebuild with the install command above.
 
 ## Uninstall
 

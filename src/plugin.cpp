@@ -122,6 +122,24 @@ public:
     }
 
     /**
+     * @brief Apply a settings change only where the effective mode changed.
+     * @param[in] previous Policy before the settings module applied its edits.
+     * @post Unrelated profile edits preserve window-specific overrides. A
+     *       changed startup mode takes effect after an active fullscreen ends.
+     */
+    void refreshPolicy(const Preferences &previous)
+    {
+        if (!m_preferences.showLock) {
+            cancelIndicator();
+        }
+        const auto id = applicationId();
+        if (previous.remember != m_preferences.remember
+            || previous.initial(id) != m_preferences.initial(id)) {
+            resetMode();
+        }
+    }
+
+    /**
      * @brief Discard pending and visible feedback. No input arguments.
      * @post A later geometry change cannot show an obsolete lock.
      */
@@ -404,6 +422,20 @@ public:
         KGlobalAccel::self()->setShortcut(m_action, key.isEmpty() ? keys : QList<QKeySequence>{key});
         QDBusConnection::sessionBus().connect({}, "/TileFullscreen", "org.kde.TileFullscreen",
                                                "PreferencesChanged", this, SLOT(reload()));
+        // The installed file can change while KWin keeps running this build.
+        // Only the explicitly scriptable version query is exposed on the bus.
+        QDBusConnection::sessionBus().registerObject("/KTileLock", "org.kde.KTileLock", this,
+                                                     QDBusConnection::ExportScriptableSlots);
+    }
+
+public Q_SLOTS:
+    /**
+     * @brief Identify the plugin currently loaded in this compositor.
+     * @return Build version embedded at compile time, independent of disk state.
+     */
+    Q_SCRIPTABLE QString version() const
+    {
+        return QStringLiteral(KTILELOCK_VERSION);
     }
 
 private Q_SLOTS:
@@ -421,22 +453,12 @@ private Q_SLOTS:
             && KGlobalAccel::isGlobalShortcutAvailable(key)) {
             accel->setShortcut(m_action, {key}, KGlobalAccel::NoAutoloading);
         }
-        const bool reset = next.confined != m_preferences.confined
-            || next.remember != m_preferences.remember || next.persist != m_preferences.persist
-            || next.profiles != m_preferences.profiles || next.saved != m_preferences.saved;
-        if (!next.showLock) {
-            for (auto *controller : std::as_const(m_controllers)) {
-                controller->cancelIndicator();
-            }
-        }
         if (next.moveLocked != m_preferences.moveLocked || next.resizeLocked != m_preferences.resizeLocked) {
             m_drag.reset();
         }
-        m_preferences = next;
-        if (reset) {
-            for (auto *controller : std::as_const(m_controllers)) {
-                controller->resetMode();
-            }
+        const auto previous = std::exchange(m_preferences, next);
+        for (auto *controller : std::as_const(m_controllers)) {
+            controller->refreshPolicy(previous);
         }
     }
 

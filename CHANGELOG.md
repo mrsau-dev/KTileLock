@@ -2,6 +2,13 @@
 
 [VERSION](VERSION) contains the current release number. Each release has a matching Git tag with a leading `v`. Changes made before the first public release are grouped into the initial entry.
 
+## 0.4.1
+
+- Show the version running in KWin alongside the installed version in `ktilelock status`. Explain when signing back in is needed.
+- Keep a window’s manual lock when a different app’s profile changes.
+- Cancel a pending drag preview if the mouse button is already up when motion resumes. Read each tile’s geometry once per preview.
+- Detect missing or invalid version files and check saved KDE switches before requesting package removal.
+
 ## 0.4.0
 
 - Hold Shift during a locked fullscreen move to preview the KDE tile under the pointer. Release the mouse to fit the window to that tile, or release Shift to continue moving freely.

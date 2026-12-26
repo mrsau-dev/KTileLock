@@ -40,6 +40,8 @@ int main(int argc, char **argv)
     auto *set = root->findChild<QPushButton *>("setProfile");
     auto *remove = root->findChild<QPushButton *>("removeProfile");
     assert(id && mode && list && set && remove);
+    const int existing = list->topLevelItemCount();
+    assert(existing == 2 && Preferences::load().profiles.value("org.example.other"));
     auto *move = root->findChild<QCheckBox *>("moveLocked");
     assert(move && move->isChecked());
     move->click();
@@ -52,22 +54,24 @@ int main(int argc, char **argv)
     id->setCurrentText("org.example.tileprobe");
     mode->setCurrentIndex(1);
     set->click();
-    assert(panel->needsSave() && list->topLevelItemCount() == 1);
+    assert(panel->needsSave() && list->topLevelItemCount() == existing + 1);
     panel->save();
     assert(!Preferences::load().showLock);
     assert(!Preferences::load().moveLocked);
     assert(!Preferences::load().resizeLocked);
     assert(Preferences::load().profiles.value("org.example.tileprobe"));
-    list->setCurrentItem(list->topLevelItem(0));
+    const auto matches = list->findItems("org.example.tileprobe", Qt::MatchExactly);
+    assert(matches.size() == 1);
+    list->setCurrentItem(matches.first());
     remove->click();
-    assert(!list->topLevelItemCount());
+    assert(list->topLevelItemCount() == existing);
     panel->load();
-    assert(list->topLevelItemCount() == 1 && !panel->needsSave());
+    assert(list->topLevelItemCount() == existing + 1 && !panel->needsSave());
     panel->defaults();
     assert(lock->isChecked() && !Preferences::load().showLock);
     assert(move->isChecked() && !Preferences::load().moveLocked);
     assert(resize->isChecked() && !Preferences::load().resizeLocked);
     assert(!list->topLevelItemCount() && panel->needsSave());
-    assert(Preferences::load().profiles.size() == 1);
+    assert(Preferences::load().profiles.size() == existing + 1);
     qInfo("PASS: settings module, profile editing, Apply, Reset and Defaults");
 }

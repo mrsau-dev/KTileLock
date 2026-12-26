@@ -126,7 +126,12 @@ public:
             }
             return true;
         }
-        m_button = Qt::NoButton;
+        // If another filter handled release, cancel the queued preview before
+        // a new hover can replace the old target and inherit its drag anchor.
+        if (m_button != Qt::NoButton) {
+            m_button = Qt::NoButton;
+            reset();
+        }
         if (event->buttons == Qt::NoButton && !event->modifiersRelevantForShortcuts) {
             selectTarget(event->position, DragMode::Resize);
         } else if (m_target) {
@@ -281,8 +286,10 @@ private:
      */
     void updateTile()
     {
-        if (m_button == Qt::NoButton || m_mode != DragMode::Move || !m_target
-            || !KWin::input()->keyboardModifiers().testFlag(Qt::ShiftModifier)) {
+        if (m_button == Qt::NoButton || m_mode != DragMode::Move || !m_target) {
+            return;
+        }
+        if (!KWin::input()->keyboardModifiers().testFlag(Qt::ShiftModifier)) {
             clearTile();
             return;
         }
@@ -290,13 +297,13 @@ private:
         auto *output = ws->outputAt(m_position);
         const auto *root = output ? ws->rootTile(output) : nullptr;
         const KWin::Tile *tile = root && root->childCount() ? root->pick(m_position) : root;
+        const auto frame = tile && !tile->childCount() ? tile->windowGeometry() : KWin::RectF{};
         auto *outline = ws->outline();
-        if (!tile || tile->childCount() || !tile->windowGeometry().isValid() || !outline
+        if (!frame.isValid() || !outline
             || (outline->isActive() && (!m_outline || outline->geometry() != m_tile.rounded()))) {
             clearTile();
             return;
         }
-        const auto frame = tile->windowGeometry();
         if (frame != m_tile || !outline->isActive()) {
             m_tile = frame;
             m_outline = outline;

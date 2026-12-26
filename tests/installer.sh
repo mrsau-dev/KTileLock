@@ -20,6 +20,16 @@ cat > "$HOME/bin/sudo" <<'STUB'
 #!/bin/sh
 echo "$*" >> "$HOME/apt-actions"
 STUB
+cat > "$HOME/bin/qdbus6" <<'STUB'
+#!/usr/bin/env bash
+case ${SESSION_STATE:-current}:$2 in
+    current:/KTileLock) cat VERSION ;;
+    outdated:/KTileLock) echo '0.4.0' ;;
+    legacy:/Plugins) printf 'other\ntilefullscreen\n' ;;
+    unloaded:/Plugins) echo other ;;
+    *) exit 1 ;;
+esac
+STUB
 cat > "$HOME/bin/kbuildsycoca6" <<'STUB'
 #!/usr/bin/env bash
 echo 'kbuildsycoca6 running...'
@@ -125,8 +135,25 @@ grep -qx 'tilefullscreenEnabled=true' "$XDG_CONFIG_HOME/kwinrc"
 test ! -e "$override"
 test ! -e "$base"
 grep -qx '# custom' "$launcher"
+"$cli" status > "$HOME/status"
+grep -Fxq "Running in KWin: $(<VERSION)" "$HOME/status"
+! grep -qi 'sign out' "$HOME/status" || exit 1
+for mode in outdated legacy unloaded; do
+    SESSION_STATE=$mode "$cli" status > "$HOME/status"
+    grep -Fq "sign out and back in to load KTileLock $(<VERSION)" "$HOME/status"
+done
+reject env SESSION_STATE=offline "$cli" status
+grep -q 'Could not contact KWin' "$HOME/message"
+echo 'PASS: current, outdated, legacy, unloaded and unreachable KWin status'
 "$cli" disable
 grep -qx 'tilefullscreenEnabled=false' "$XDG_CONFIG_HOME/kwinrc"
+record="$XDG_STATE_HOME/ktilelock/original"
+cp "$record" "$HOME/known-good"
+printf 'true\n' > "$record"
+reject "$cli" uninstall
+grep -q 'Check the saved settings' "$HOME/message"
+! grep -q 'apt-get remove' "$HOME/apt-actions" || exit 1
+cp "$HOME/known-good" "$record"
 "$cli" uninstall
 grep -qx 'apt-get remove ktilelock' "$HOME/apt-actions"
 echo 'PASS: fresh account, unrelated launcher, per-account disable and package removal request'
@@ -167,6 +194,13 @@ grep -qx '# another plugin' "$(dirname "$override")/peer.conf"
 cmp "$prefs" "$HOME/preferences-before"
 grep -qx 'tilefullscreenEnabled=true' "$XDG_CONFIG_HOME/kwinrc"
 echo 'PASS: rollback, migration, repeat enable, plugin isolation and preferences'
+mv "$prefix/share/ktilelock/VERSION" "$HOME/version"
+reject "$cli" status
+grep -q 'Missing package' "$HOME/message"
+echo broken > "$prefix/share/ktilelock/VERSION"
+reject "$cli" status
+grep -q 'Invalid package version' "$HOME/message"
+mv "$HOME/version" "$prefix/share/ktilelock/VERSION"
 mv "$plugins/$plugin" "$HOME/missing"
 reject "$cli" status
 grep -q 'Missing package' "$HOME/message"

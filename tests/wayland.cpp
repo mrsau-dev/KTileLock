@@ -2,6 +2,10 @@
 /** @file
  *  @brief Exercise fullscreen transitions in an isolated Wayland session.
  */
+#include "preferences.h"
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDir>
 #include <QGuiApplication>
 #include <QProcess>
 #include <QResizeEvent>
@@ -143,6 +147,9 @@ private:
             qInfo("WINDOWED_LOCK");
             toggle();
         });
+        if (qEnvironmentVariableIsSet("CHECK_PROFILE_EDIT")) {
+            step([this] { editOtherProfile(); });
+        }
         for (int i = 0; i < 3; ++i) {
             step([this] {
                 require(isActive() && visibility() == Windowed && frameGeometry() == m_originalFrame
@@ -188,6 +195,27 @@ private:
             qInfo("PASS: windowed lock, focus, ordinary resize, repeated fullscreen and unlock");
             QCoreApplication::quit();
         });
+    }
+
+    /**
+     * @brief Simulate Apply for a different application after a manual lock.
+     * @pre The isolated compositor has loaded a monitor-mode profile for this client.
+     * @post Adds one unrelated profile and signals KWin. Refuses to touch
+     *       settings outside the temporary test home.
+     */
+    void editOtherProfile() const
+    {
+        using TileFullscreen::Preferences;
+        require(qEnvironmentVariable("WAYLAND_DISPLAY") == "tile-test"
+                    && Preferences::path() == QDir::homePath() + "/config/tilefullscreenrc",
+                "Profile test requires a private session");
+        auto policy = Preferences::load();
+        require(!policy.saved.contains("org.example.windowed"), "Profile unexpectedly saved history");
+        policy.profiles.insert("org.example.other", true);
+        require(policy.save(), "Could not save unrelated profile");
+        require(QDBusConnection::sessionBus().send(QDBusMessage::createSignal(
+                    "/TileFullscreen", "org.kde.TileFullscreen", "PreferencesChanged")),
+                "Could not signal the profile change");
     }
 
     /**

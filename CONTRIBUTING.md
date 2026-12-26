@@ -24,7 +24,9 @@ The package stages both binaries in `/usr/lib/<Debian multiarch triplet>/qt6/plu
 
 The plugin stays disabled by default. Run `ktilelock enable` as the desktop user for per-account activation. Stable identifiers keep the original shortcut and `~/.config/tilefullscreenrc`. When retiring a previous installation, the command compares launcher records, checks known service-file hashes, and archives only managed files under the user's state directory. If migration fails, it restores those files and plugin switches. A successful APT install remains installed. The launcher and service files of unrelated plugins are never rewritten.
 
-Use `ktilelock status` for the on-disk version and enabled setting. Check KWin's LoadedPlugins separately after login. `ktilelock disable` disables one account. `ktilelock uninstall` asks APT to remove the package for the entire computer. The latter retains preferences and restores switches for the invoking account only.
+Use `ktilelock status` to compare the package version, enabled setting and running build. The plugin exposes its compiled version through the read-only `org.kde.KTileLock.version` method at `/KTileLock` on KWin’s session bus. For older builds the command checks KWin’s loaded plugin list. An unavailable bus is reported separately.
+
+`ktilelock disable` disables one account. `ktilelock uninstall` checks the invoking account’s saved switches before asking APT to remove the package for the entire computer. Preferences are retained.
 
 Use `KTILELOCK_TEST_NATIVE=1 make integration` after installation to test discovery with ordinary KDE paths in an isolated session. Development tests set a temporary search path for uninstalled builds only.
 

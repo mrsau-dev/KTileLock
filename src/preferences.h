@@ -124,8 +124,9 @@ struct Preferences
      */
     bool initial(const QString &id) const
     {
-        if (profiles.contains(id)) {
-            return profiles.value(id);
+        const auto profile = profiles.constFind(id);
+        if (profile != profiles.cend()) {
+            return profile.value();
         }
         return remember && persist ? saved.value(id, confined) : confined;
     }

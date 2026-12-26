@@ -6,7 +6,7 @@ Homepage: https://github.com/mrsau-dev/KTileLock
 
 Package: ktilelock
 Architecture: any
-Depends: ${shlibs:Depends}, kwin-wayland, systemsettings, libkf6config-bin, libkf6service-bin
+Depends: ${shlibs:Depends}, kwin-wayland, systemsettings, libkf6config-bin, libkf6service-bin, qdbus-qt6
 Description: Keep fullscreen content inside a KDE window
  KTileLock adds a native KWin plugin and System Settings module.
  Each user can enable it with ktilelock enable.
