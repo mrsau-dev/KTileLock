@@ -3,7 +3,13 @@ name: Publish stable installers
 on:
   push:
     tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable tag to publish (for example, v0.4.1)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,14 +20,26 @@ concurrency:
 
 jobs:
   release:
-    if: github.repository == 'mrsau-dev/KTileLock' && !github.event.deleted
+    if: >-
+      github.repository == 'mrsau-dev/KTileLock' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (!github.event.deleted && !contains(github.ref_name, '-') && !contains(github.ref_name, '+')))
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     permissions:
       contents: write
     steps:
+      - name: Require a stable version before checking out any release code
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo 'Expected a stable vMAJOR.MINOR.PATCH tag.' >&2
+            exit 1
+          }
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
       - name: Test the standalone scripts without a desktop
         run: |
@@ -30,4 +48,4 @@ jobs:
       - name: Publish the tagged scripts together
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash packaging/publish.sh "$GITHUB_REF_NAME"
+        run: bash packaging/publish.sh "$RELEASE_TAG"

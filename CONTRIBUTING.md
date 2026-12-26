@@ -66,4 +66,6 @@ For a release, choose an unused three-part version. Increment the patch for fixe
 5. Push the commit and tag. The [release workflow](.github/workflows/release.yml) runs for numeric `vMAJOR.MINOR.PATCH` tags. It checks the scripts, rejects mismatched or older versions and publishes the matching changelog section with `install.sh` and `uninstall.sh` as release assets. Mark any manually published preview as a prerelease.
 6. Check that GitHub marks the new release **Latest**. Download both scripts from the permanent links and compare them with the tagged files before announcing the release. If a job fails, inspect the Actions log and any draft release before retrying.
 
-Do not move an already published tag. Ship corrections under a new number.
+If a tag push did not start a run, first confirm the tag points to the tested commit and no release or draft exists for it. Open **Actions → Publish stable installers → Run workflow** on `main` and enter the existing tag. The job checks out that tag and uses its scripts and changelog, even if `main` has advanced.
+
+Tag tested releases only. Routine documentation, CI and development commits do not need tags. Do not move an already published tag. Ship corrections to released code under a new number.
