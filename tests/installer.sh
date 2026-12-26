@@ -152,10 +152,43 @@ test -x "$base/uninstall.sh"
 cmp "build/$plugin" "$base/$plugin"
 cmp desktop/kwin.conf "$override"
 grep -qx 'tilefullscreenEnabled=true' "$XDG_CONFIG_HOME/kwinrc"
+# Simulate v0.0.2 with a second provider installed before the upgrade.
+peer="$(dirname "$override")/peer.conf"
+printf '[Service]\nEnvironment="QT_PLUGIN_PATH=/other/plugins"\n' > "$peer"
+cp "$peer" "$HOME/original-peer"
+printf '[Service]\nEnvironment="QT_PLUGIN_PATH=%%h/.local/lib/ktilelock"\n' > "$override"
+cp "$override" "$base/desktop/kwin.conf"
+rm "$base/desktop/plugin-path.sh"
+QT_PLUGIN_PATH=/installer/only ./install-user.sh install
+cmp "$peer" "$HOME/original-peer"
+cmp desktop/kwin.conf "$override"
+cmp desktop/plugin-path.sh "$base/desktop/plugin-path.sh"
+test -x "$base/desktop/plugin-path.sh"
+grep -Fq 'plugin-path.sh" settings' "$launcher"
+
+# Input: inherited search path and expected complete value. The installed
+# helper must recompute it for each launch without reading other drop-ins.
+check_paths() {
+    QT_PLUGIN_PATH="$1" "$base/desktop/plugin-path.sh" kwin "$XDG_RUNTIME_DIR/result"
+    grep -Fxq "QT_PLUGIN_PATH=\"$2\"" "$XDG_RUNTIME_DIR/result"
+    test "$(wc -l < "$XDG_RUNTIME_DIR/result")" -eq 1
+}
+check_paths '/other/plugins' "/other/plugins:$base"
+rm "$peer"
+check_paths '' "$base"
+cp "$HOME/original-peer" "$peer"
+check_paths "/first path:/other/plugins" "/first path:/other/plugins:$base"
+check_paths "/first:$base:/last" "/first:$base:/last"
+check_paths '/path"quoted:/back\slash' "/path\\\"quoted:/back\\\\slash:$base"
+reject env QT_PLUGIN_PATH=$'/old\nUNRELATED=value' "$base/desktop/plugin-path.sh" kwin "$XDG_RUNTIME_DIR/invalid"
+test ! -e "$XDG_RUNTIME_DIR/invalid"
+echo 'PASS: v0.0.2 migration, both plugin orders, escaping and peer removal'
+
 # Recreate the previous release's paths, launcher records and service file.
 # A conflicting destination or modified launcher must block the move.
 oldBase="$HOME/.local/lib/tilefullscreen"
 mv "$base" "$oldBase"
+printf '[Service]\nEnvironment="QT_PLUGIN_PATH=%%h/.local/lib/tilefullscreen"\n' > "$override"
 sed -i 's|/lib/ktilelock|/lib/tilefullscreen|g' "$override" "$launcher" \
     "$XDG_DATA_HOME/applications/tilefullscreen.desktop" "$oldBase"/launchers/*.desktop
 mkdir "$base"
@@ -203,6 +236,7 @@ if grep -Ei 'other-player|tilefullscreen|kbuildsycoca6' "$HOME/result"; then exi
 test ! -e "$base"
 test ! -e "$override"
 test ! -e "$launcher"
+cmp "$peer" "$HOME/original-peer"
 grep -qx 'fullscreenpreviousEnabled=true' "$XDG_CONFIG_HOME/kwinrc"
 grep -qx 'tilefullscreenEnabled=false' "$XDG_CONFIG_HOME/kwinrc"
 cmp "$prefs" "$HOME/preferences-before"

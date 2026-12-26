@@ -127,14 +127,6 @@ install)
         echo "A matching build is required. Run ./upgrade.sh first." >&2
         exit 1
     fi
-    if ! environment=$(systemctl --user show-environment); then
-        echo 'Cannot check your KDE session. Run the installer from Konsole while signed in.' >&2
-        exit 1
-    fi
-    if [[ -n ${QT_PLUGIN_PATH:-} ]] || grep -q '^QT_PLUGIN_PATH=.' <<< "$environment"; then
-        echo "Existing Qt plugin path detected. Preserve it when configuring KWin manually." >&2
-        exit 1
-    fi
     # Upgrade only a recognized installation. Never merge two directories
     # or follow a symlink when moving an existing plugin and its backup.
     migrate=false
@@ -153,20 +145,19 @@ install)
     if [[ ! -f $root/previous-script ]]; then fresh=true; fi
     bash desktop/panel.sh check
     if [[ -e $override || -L $override ]]; then
-        if [[ $migrate == true ]]; then
-            expected=$(sed 's|/lib/ktilelock|/lib/tilefullscreen|' desktop/kwin.conf)
-        else
-            expected=$(<desktop/kwin.conf)
-        fi
-        if [[ -L $override || ! -f $override || ( $migrate == false && ! -f $state ) ]] ||
-            ! cmp -s "$override" <(printf '%s\n' "$expected"); then
+        # Accept only the current drop-in or the exact single-path file that
+        # KTileLock 0.0.0–0.0.2 installed under this account's recorded root.
+        legacyPath="${root#"$HOME"}"
+        if [[ -L $override || ! -f $override || $fresh == true ]] ||
+            { ! cmp -s "$override" desktop/kwin.conf &&
+              ! cmp -s "$override" <(printf '[Service]\nEnvironment="QT_PLUGIN_PATH=%%h%s"\n' "$legacyPath"); }; then
             echo 'Preserving your custom KWin service configuration.' >&2
             exit 1
         fi
     fi
     # All paths in the snapshot refer to their original locations.
     data="${XDG_DATA_HOME:-$HOME/.local/share}"
-    tools=(desktop/{panel.sh,paths.sh,tilefullscreen.desktop.in,legacy-external.desktop.in,kwin.conf} uninstall.sh)
+    tools=(desktop/{panel.sh,paths.sh,plugin-path.sh,tilefullscreen.desktop.in,legacy-external.desktop.in,kwin.conf} uninstall.sh)
     keysChanged=false
     serviceChanged=false
     prepare_recovery "$root"{,/previous}/{kwin-version,"$plugin","$panel"} \

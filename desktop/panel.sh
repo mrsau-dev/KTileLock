@@ -49,7 +49,9 @@ managed() {
     [[ -f $file ]] || return 1
     cmp -s "$records/$name" "$file" && return 0
     [[ $name == tilefullscreen.desktop ]] &&
-        cmp -s "$file" <(render tilefullscreen.desktop.in "$oldBase" | sed 's|^Name=KTileLock$|Name=Tile Fullscreen|;s|/usr/bin/systemsettings |/usr/bin/kcmshell6 |')
+        cmp -s "$file" <(render tilefullscreen.desktop.in "$oldBase" | sed \
+            -e 's|^Name=KTileLock$|Name=Tile Fullscreen|' \
+            -e "s|^Exec=.*|Exec=/usr/bin/env \"QT_PLUGIN_PATH=$oldBase\" /usr/bin/kcmshell6 kcm_tilefullscreen|")
 }
 
 case ${1:-} in
@@ -72,7 +74,7 @@ check|install)
     mkdir -p "$apps" "$records"
     stage=$(mktemp -d "$apps/.ktilelock.XXXXXX")
     trap 'rm -rf -- "$stage"' EXIT
-    sed -E "s|^Exec=systemsettings( .*)?$|Exec=/usr/bin/env \"QT_PLUGIN_PATH=$base\" /usr/bin/systemsettings\\1|" \
+    sed -E "s|^Exec=systemsettings( .*)?$|Exec=/usr/bin/bash \"$base/desktop/plugin-path.sh\" settings\\1|" \
         "$system" > "$stage/systemsettings.desktop"
     render tilefullscreen.desktop.in > "$stage/tilefullscreen.desktop"
     desktop-file-validate "$stage/"*.desktop

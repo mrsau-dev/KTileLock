@@ -39,7 +39,6 @@ if ! command -v apt-get >/dev/null || ! command -v dpkg-query >/dev/null; then
 fi
 systemctl --user is-active --quiet plasma-kwin_wayland.service ||
     stop 'The Plasma Wayland user service is not active. Run this in your desktop session.'
-[[ -z ${QT_PLUGIN_PATH:-} ]] || stop 'An existing QT_PLUGIN_PATH needs manual configuration. See the README.'
 [[ -x /usr/bin/systemsettings && -x /usr/bin/kwin_wayland ]] ||
     stop 'KDE System Settings and KWin Wayland must be installed.'
 declare -A missing=()

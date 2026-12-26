@@ -2,6 +2,11 @@
 
 [VERSION](VERSION) contains the current release number. Each release has a matching Git tag with a leading `v`. Changes made before the first public release are grouped into the initial entry.
 
+## 0.0.3
+
+- Keep KTileLock available alongside other local KWin plugins, including KWorkspaceRecall. Build the search path at startup and preserve paths inherited by System Settings.
+- Upgrade the original KTileLock service configuration automatically. Keep custom configurations and other plugins’ files untouched.
+
 ## 0.0.2
 
 - The installer and README now give the same KTileLock removal command, `~/.local/lib/ktilelock/uninstall.sh`.

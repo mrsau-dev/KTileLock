@@ -15,11 +15,12 @@ legacy="$XDG_DATA_HOME/plasma/systemsettings/externalmodules/tilefullscreen-sett
 umask 077
 mkdir -p "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$base" "$apps" "$(dirname "$legacy")"
 cp -r build/plasma "$base/"
+install -Dm755 desktop/plugin-path.sh "$base/desktop/plugin-path.sh"
 touch "$base/previous-script"
 # Simulate the previous version including Dolphin's optional trust header.
 echo '#!/usr/bin/env xdg-open' > "$legacy"
 sed "s|@PLUGIN_ROOT@|$oldBase|g" desktop/legacy-external.desktop.in >> "$legacy"
-sed "s|@PLUGIN_ROOT@|$oldBase|g;s|^Name=KTileLock$|Name=Tile Fullscreen|;s|/usr/bin/systemsettings |/usr/bin/kcmshell6 |" \
+sed "s|@PLUGIN_ROOT@|$oldBase|g;s|^Name=KTileLock$|Name=Tile Fullscreen|;s|^Exec=.*|Exec=/usr/bin/env \"QT_PLUGIN_PATH=$oldBase\" /usr/bin/kcmshell6 kcm_tilefullscreen|" \
     desktop/tilefullscreen.desktop.in > "$apps/tilefullscreen.desktop"
 
 # KDE parses unrelated apps while refreshing the menu. A malformed Exec
