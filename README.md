@@ -12,14 +12,14 @@ Watch a fullscreen video in one part of your screen while you work in another. K
 2. Copy the whole line below, paste it with **Ctrl + Shift + V**, then press **Enter**. Run it as your normal user. You don't need to download the project or install Git first.
 
 ```bash
-curl -fsSL https://github.com/mrsau-dev/KTileLock/releases/latest/download/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/stable/install.sh | bash
 ```
 
 3. If the installer lists missing tools, type **y** and press **Enter** to let Ubuntu install them. After building and testing, it uses APT to install the local `ktilelock` package on this computer. Review the package list. Type your password in Konsole if Ubuntu asks. The terminal hides it as you type.
 4. Wait for **Enabled for your account**. Building and testing may take a few minutes. The installer runs fullscreen and settings tests before making changes to KDE. If you see an error instead, see [Troubleshooting](#troubleshooting).
 5. Save your work, **sign out of Plasma and sign back in**. This lets KDE load the plugin. Closing Konsole alone won't activate it.
 
-The command downloads and runs `install.sh` from the [latest stable release](https://github.com/mrsau-dev/KTileLock/releases/latest). Review the script under **Assets** first and run it only if you trust the source. It builds the matching tagged code and tests it on a temporary desktop. Installing the package requires administrator access. The installer enables KTileLock for your account and never signs you out. Other users can opt in with `ktilelock enable`.
+The command downloads and runs [install.sh](https://github.com/mrsau-dev/KTileLock/blob/stable/install.sh) from the `stable` branch. This branch points to the [latest stable release](https://github.com/mrsau-dev/KTileLock/releases/latest). Review the script first and run it only if you trust the source. It builds the matching tagged code and tests it on a temporary desktop. Installing the package requires administrator access. The installer enables KTileLock for your account and never signs you out. Other users can opt in with `ktilelock enable`.
 
 **Already have a local .deb?** Open Konsole in its folder. For an amd64 build of this version, run the following command.
 
@@ -121,7 +121,7 @@ ktilelock uninstall
 The command above works offline. You can also use the permanent download link. It runs the same uninstaller from the package on your computer.
 
 ```bash
-curl -fsSL https://github.com/mrsau-dev/KTileLock/releases/latest/download/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/stable/uninstall.sh | bash
 ```
 
 Review APT’s removal list before confirming. Sign out and back in to finish. Preferences, migration backups and downloaded build files are kept. The command restores the previous script switch for your account when the original script still exists.

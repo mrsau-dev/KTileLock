@@ -64,7 +64,9 @@ For a release, choose an unused three-part version. Increment the patch for fixe
 3. Run `doxygen Doxyfile`, `git diff --check`, and review the files that will be published.
 4. Commit the release and create an annotated tag named `v` followed by the exact version. Check for a clean working tree before publishing.
 5. Push the commit and tag. The [release workflow](.github/workflows/release.yml) runs for numeric `vMAJOR.MINOR.PATCH` tags. It checks the scripts, rejects mismatched or older versions and publishes the matching changelog section with `install.sh` and `uninstall.sh` as release assets. Mark any manually published preview as a prerelease.
-6. Check that GitHub marks the new release **Latest**. Download both scripts from the permanent links and compare them with the tagged files before announcing the release. If a job fails, inspect the Actions log and any draft release before retrying.
+6. Check that GitHub marks the new release **Latest**. The final workflow step advances the `stable` branch to that commit. Download both scripts from the permanent links and compare them with the tagged files before announcing the release. If a job fails, inspect the Actions log and any draft release before retrying.
+
+The README download commands use `stable` so they work even when release attachments are unavailable. If Actions is unavailable, publish the tested tag as a stable GitHub release, confirm **Latest** points to it, then run `git push origin "v$(cat VERSION)^{commit}:refs/heads/stable"` from the tested checkout. Verify that the remote branch points to the same commit as the tag. Never force-push this branch or advance it to a preview.
 
 If a tag push did not start a run, first confirm the tag points to the tested commit and no release or draft exists for it. Open **Actions → Publish stable installers → Run workflow** on `main` and enter the existing tag. The job checks out that tag and uses its scripts and changelog, even if `main` has advanced.
 

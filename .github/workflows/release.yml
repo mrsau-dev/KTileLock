@@ -49,3 +49,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash packaging/publish.sh "$RELEASE_TAG"
+      - name: Advance stable to the published commit without rewriting history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method PATCH 'repos/{owner}/{repo}/git/refs/heads/stable' \
+            -f sha="$(git rev-parse HEAD)" -F force=false --silent

@@ -21,7 +21,7 @@ check-version:
 	@grep -Fqx "## $$(cat VERSION)" CHANGELOG.md || { echo "Missing changelog entry"; exit 1; }
 	@grep -Fqx "    local release=$$(cat VERSION)" install.sh || { echo "Installer version mismatch"; exit 1; }
 	@for script in install.sh uninstall.sh; do \
-		grep -Fqx "curl -fsSL https://github.com/mrsau-dev/KTileLock/releases/latest/download/$$script | bash" README.md || \
+		grep -Fqx "curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/stable/$$script | bash" README.md || \
 		{ echo "README command mismatch for $$script"; exit 1; }; \
 	done
 
