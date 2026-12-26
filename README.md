@@ -12,19 +12,19 @@ Watch a fullscreen video in one part of your screen while you work in another. K
 2. Copy the whole line below, paste it with **Ctrl + Shift + V**, then press **Enter**. Run it as your normal user. You don't need to download the project or install Git first.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v0.0.3/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v0.1.0/install.sh | bash
 ```
 
 3. If the installer lists missing tools, type **y** and press **Enter** to let Ubuntu install them. After building and testing, it uses APT to install the local `ktilelock` package on this computer. Review the package list. Type your password in Konsole if Ubuntu asks. The terminal hides it as you type.
 4. Wait for **Enabled for your account**. Building and testing may take a few minutes. The installer runs fullscreen and settings tests before making changes to KDE. If you see an error instead, see [Troubleshooting](#troubleshooting).
 5. Save your work, **sign out of Plasma and sign back in**. This lets KDE load the plugin. Closing Konsole alone won't activate it.
 
-The command runs [this installer](install.sh) from the [v0.0.3 release](https://github.com/mrsau-dev/KTileLock/tree/v0.0.3). Only run it if you trust the source. It downloads the tagged code, checks your desktop, builds the plugin and tests it on a temporary desktop. Installing the package requires administrator access. The installer enables KTileLock for your account and never signs you out. Other users can opt in with `ktilelock enable`.
+The command runs [this installer](install.sh) from the [v0.1.0 release](https://github.com/mrsau-dev/KTileLock/tree/v0.1.0). Only run it if you trust the source. It downloads the tagged code, checks your desktop, builds the plugin and tests it on a temporary desktop. Installing the package requires administrator access. The installer enables KTileLock for your account and never signs you out. Other users can opt in with `ktilelock enable`.
 
 **Already have a local .deb?** Open Konsole in its folder. For an amd64 build of this version, run the following command.
 
 ```bash
-sudo apt install ./ktilelock_0.0.3_amd64.deb && ktilelock enable
+sudo apt install ./ktilelock_0.1.0_amd64.deb && ktilelock enable
 ```
 
 Use a package built for your KWin version. If you installed through Discover, run `ktilelock enable` as your normal desktop user to finish migration.
@@ -32,13 +32,13 @@ Use a package built for your KWin version. If you installed through Discover, ru
 ## First use
 
 1. Move your browser to one side of your screen. Resize it normally, or hold **Shift** as you drag it into a KDE tile.
-2. Click a video's fullscreen button. For the whole browser, use **F11** instead.
-3. While fullscreen, press **Meta + F11**. **Meta** is usually the key with the Windows logo. The video should now fill only the space your browser occupied.
-4. Press **Meta + F11** again for the entire monitor. Use the player's exit button or the browser's **F11** to leave fullscreen.
+2. Press **Meta + F11** while the window is active. **Meta** is usually the key with the Windows logo. A **closed padlock** means fullscreen will stay in that window. An **open padlock** means fullscreen will use the entire monitor. Press again to switch.
+3. Move or resize the window as usual. Click a video's fullscreen button or press **F11** for the whole browser. A locked window uses its latest size and position.
+4. Press **Meta + F11** during fullscreen to switch modes immediately. Use the player's exit button or the browser's **F11** to leave fullscreen.
 
-A padlock appears in the center of the window when fullscreen locks, including when KTileLock remembers a previous choice. It stays for 800 ms and fades over 200 ms. You can keep clicking and typing.
+A padlock appears in the center of the window when you switch modes and when you enter locked fullscreen. It stays for 800 ms and fades over 200 ms. You can keep clicking and typing.
 
-The shortcut only works while the app is fullscreen. KTileLock remembers the mode you chose. To watch two videos side by side, use two separate browser windows and repeat these steps in each. Some websites pause playback when you switch windows.
+By default, the choice stays with that window across fullscreen sessions. If you turn off window memory, the choice resets when you leave fullscreen. To watch two videos side by side, use two separate browser windows and repeat these steps in each. Some websites pause playback when you switch windows.
 
 ## Settings
 
@@ -47,11 +47,11 @@ Open **System Settings → Window Management → KTileLock** from the Plasma app
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Default fullscreen mode | Entire monitor | Choose **Previous window size** to keep fullscreen inside the window by default. |
-| Switch modes | Meta + F11 | Choose a different shortcut if this one is already in use. |
+| Lock or unlock fullscreen | Meta + F11 | Switch the active window's mode before or during fullscreen. |
 | Remember the last mode in each window | On | Two open windows can remember different modes. |
 | Reuse the last choice when reopening an app | On | New windows can inherit the last choice for that app. Requires window memory. |
 | Use the KDE tile under the pointer | On | If the previous frame is missing, try the KDE tile layout. Without a usable tile or frame, use a third of the screen. |
-| Briefly show a padlock | On | Show a lock inside the window when confined fullscreen starts. |
+| Briefly show a padlock | On | Confirm locking and unlocking in the window and show a lock on confined fullscreen entry. |
 | Show a notification | Off | Show a brief message when you switch modes. |
 
 **Example:** To keep Brave inside its window, choose `brave-browser` under **Application profiles**, select **Previous window size**, click **Set profile**, then **Apply**. Open a new Brave window to try it. This affects all sites in Brave. You can still switch modes in individual windows.

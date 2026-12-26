@@ -31,6 +31,11 @@ public:
     {
         resize(800, 480);
         show();
+        if (qEnvironmentVariableIsSet("CHECK_WINDOWED")) {
+            checkWindowed();
+            runSteps();
+            return;
+        }
         if (qEnvironmentVariableIsSet("CHECK_CONFINED")) {
             // Confirm that the first request honors an app profile or a previous process.
             step([this] {
@@ -118,6 +123,69 @@ public:
     }
 
 private:
+    /**
+     * @brief Queue a lock and unlock before entering fullscreen each way.
+     * @pre No arguments. Use an application ID starting in monitor mode.
+     * @post Verifies unchanged normal geometry, focus, resizing, repeated
+     *       confined entries and a return to monitor mode without a shortcut
+     *       during fullscreen. Finishes with a rapid toggle and window close.
+     */
+    void checkWindowed()
+    {
+        step([this] {
+            m_screenWidth = screen()->geometry().width();
+            m_originalFrame = frameGeometry();
+            m_peakWidth = 0;
+            qInfo("WINDOWED_LOCK");
+            toggle();
+        });
+        for (int i = 0; i < 3; ++i) {
+            step([this] {
+                require(isActive() && visibility() == Windowed && frameGeometry() == m_originalFrame
+                            && m_peakWidth == 0, "Lock changed the normal window");
+            });
+        }
+        step([this] {
+            qInfo("WINDOWED_RESIZE");
+            resize(990, 520);
+        });
+        for (int i = 0; i < 2; ++i) {
+            step([this] {
+                require(width() == 990 && height() == 520, "Windowed resize was lost");
+                m_expectedWidth = frameGeometry().width();
+                m_peakWidth = 0;
+                showFullScreen();
+            });
+            step([this] {
+                require(visibility() == FullScreen && width() == m_expectedWidth
+                            && m_peakWidth < m_screenWidth, "Preselected lock did not confine fullscreen");
+                showNormal();
+            });
+        }
+        step([this] {
+            m_originalFrame = frameGeometry();
+            m_peakWidth = 0;
+            qInfo("WINDOWED_UNLOCK");
+            toggle();
+        });
+        step([this] {
+            require(isActive() && visibility() == Windowed && frameGeometry() == m_originalFrame
+                        && m_peakWidth == 0, "Unlock changed the normal window");
+            qInfo("WINDOWED_MONITOR");
+            showFullScreen();
+        });
+        step([this] {
+            require(visibility() == FullScreen && width() == m_screenWidth, "Preselected unlock failed");
+            showNormal();
+        });
+        step([this] { toggle(); });
+        step([this] { toggle(); });
+        step([] {
+            qInfo("PASS: windowed lock, focus, ordinary resize, repeated fullscreen and unlock");
+            QCoreApplication::quit();
+        });
+    }
+
     /**
      * @brief Dispatch the queued test actions on a fixed timer.
      * @post One action runs per tick until the last one exits the application.
@@ -208,6 +276,7 @@ private:
     int m_expectedWidth = 0;
     /// Largest client width delivered since the most recent measurement reset.
     int m_peakWidth = 0;
+    QRect m_originalFrame; ///< Normal frame before a windowed shortcut press.
 };
 
 /**

@@ -2,6 +2,11 @@
 
 [VERSION](VERSION) contains the current release number. Each release has a matching Git tag with a leading `v`. Changes made before the first public release are grouped into the initial entry.
 
+## 0.1.0
+
+- Use Meta + F11 before fullscreen to lock or unlock the active window without moving or resizing it. The same shortcut still switches modes while fullscreen.
+- Show a closed padlock for a lock and an open padlock for an unlock. Both respect the padlock setting.
+
 ## 0.0.3
 
 - Show a centered padlock for 800 ms and fade it out over 200 ms when fullscreen locks to a window. Turn it off from the KTileLock settings page.

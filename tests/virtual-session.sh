@@ -21,10 +21,12 @@ for ((i=0; i<100; i++)); do
     if qdbus6 org.kde.KWin /Plugins org.freedesktop.DBus.Properties.Get \
         org.kde.KWin.Plugins LoadedPlugins 2>/dev/null | grep -qx tilefullscreen; then
         export QT_QPA_PLATFORM=wayland
+        CHECK_WINDOWED=1 PROBE_APP=org.example.windowed timeout 15s ./build/wayland-test
         timeout 35s ./build/wayland-test
         CHECK_CONFINED=1 timeout 8s ./build/wayland-test
         timeout 8s ./build/settings-test
         echo 'CHECK_DISABLED'
+        CHECK_WINDOWED=1 PROBE_APP=org.example.silent timeout 15s ./build/wayland-test
         CHECK_CONFINED=1 PROBE_APP=org.example.tileprobe timeout 8s ./build/wayland-test
         exit 0
     fi
@@ -37,14 +39,27 @@ then
     grep -E "PASS:|Step |test|tilefullscreen|[Ss]egmentation|[Ee]rror:" "$sandbox/session.log" >&2 || true
     exit 1
 fi
-# Short entries exit before the timer. Only the sustained first lock fades.
-# The final profile probe runs with its badge disabled by the settings test.
+# Markers bound the windowed actions so fullscreen badges cannot mask a
+# missing shortcut confirmation. Disabled feedback must suppress both icons.
 awk '
     /CHECK_DISABLED/ { disabled = 1 }
-    /ktilelock.indicator: Lock shown/ { if (disabled) exit 1; shown++ }
+    /WINDOWED_LOCK/ { phase = "lock" }
+    /WINDOWED_RESIZE/ { phase = "entry" }
+    /WINDOWED_UNLOCK/ { phase = "unlock" }
+    /WINDOWED_MONITOR/ { phase = "" }
+    /ktilelock.indicator: (Lock|Unlock) shown/ {
+        if (disabled) exit 1
+        shown++
+        if (phase == "lock" && /: Lock shown/) locked++
+        if (phase == "entry" && /: Lock shown/) entries++
+        if (phase == "unlock" && /: Unlock shown/) unlocked++
+    }
     /ktilelock.indicator: Fade started/ { fading++ }
-    /ktilelock.indicator: Lock faded/ { faded++ }
-    END { if (shown < 2 || fading < 1 || faded < 1 || faded >= shown) exit 1 }
+    /ktilelock.indicator: Badge faded/ { faded++ }
+    END {
+        if (locked != 1 || entries != 2 || unlocked != 1) exit 1
+        if (fading < 2 || faded < 2 || faded >= shown) exit 1
+    }
 ' "$sandbox/session.log" || {
     grep -E 'ktilelock.indicator|CHECK_DISABLED' "$sandbox/session.log" >&2 || true
     echo "Unexpected lock indicator lifecycle" >&2

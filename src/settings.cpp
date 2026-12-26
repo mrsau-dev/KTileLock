@@ -43,13 +43,14 @@ public:
         form->addRow(tr("Default fullscreen mode"), m_mode);
         m_shortcut = new QKeySequenceEdit;
         m_shortcut->setMaximumSequenceLength(1);
-        form->addRow(tr("Switch modes"), m_shortcut);
+        form->addRow(tr("Lock or unlock fullscreen"), m_shortcut);
+        m_shortcut->setToolTip(tr("Use this shortcut before or during fullscreen to switch modes for the active window."));
         connect(m_shortcut, &QKeySequenceEdit::keySequenceChanged, this, &KCModule::markAsChanged);
         m_remember = option(form, tr("Remember the last mode in each window"));
         m_persist = option(form, tr("Reuse the last choice when reopening an app"));
         connect(m_remember, &QCheckBox::toggled, m_persist, &QWidget::setEnabled);
         m_tiles = option(form, tr("Use the KDE tile under the pointer if the old size is missing"));
-        m_lock = option(form, tr("Briefly show a padlock when fullscreen is locked to a window"));
+        m_lock = option(form, tr("Briefly show a padlock when locking or unlocking fullscreen"));
         m_lock->setObjectName("showLock");
         m_notify = option(form, tr("Show a notification when switching modes"));
 
@@ -248,7 +249,7 @@ private:
     QCheckBox *m_remember; ///< Per-window memory.
     QCheckBox *m_persist; ///< Per-application history.
     QCheckBox *m_tiles; ///< Consult the current KDE tile layout.
-    QCheckBox *m_lock; ///< Draw the lock badge on confined entry.
+    QCheckBox *m_lock; ///< Draw the current mode on a toggle or confined entry.
     QCheckBox *m_notify; ///< Manual switch feedback.
     QCheckBox *m_clear; ///< Pending history reset.
     QTreeWidget *m_list; ///< Profile table.

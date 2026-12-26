@@ -42,15 +42,16 @@ public:
         // Release the scene child and texture once completely transparent.
         QObject::connect(&m_fade, &QVariantAnimation::finished, &m_fade, [this] {
             m_item.reset();
-            qCDebug(indicatorLog) << "Lock faded";
+            qCDebug(indicatorLog) << "Badge faded";
         });
     }
 
     /**
      * @brief Paint a translucent lock at three times its logical resolution.
+     * @param[in] locked Close the shackle for confined fullscreen, open it otherwise.
      * @return Premultiplied image with a transparent exterior and a dark rounded inset.
      */
-    static QImage artwork()
+    static QImage artwork(bool locked)
     {
         QImage image(288, 288, QImage::Format_ARGB32_Premultiplied);
         image.fill(Qt::transparent);
@@ -63,10 +64,11 @@ public:
 
         const QColor silver(245, 249, 255, 210);
         QPainterPath shackle;
+        const qreal top = locked ? 22 : 14;
         shackle.moveTo(35, 41);
-        shackle.lineTo(35, 35);
-        shackle.arcTo(35, 22, 26, 26, 180, -180);
-        shackle.lineTo(61, 41);
+        shackle.lineTo(35, top + 13);
+        shackle.arcTo(35, top, 26, 26, 180, -180);
+        shackle.lineTo(61, locked ? 41 : 30);
         painter.setPen(QPen(silver, 5, Qt::SolidLine, Qt::FlatCap));
         painter.setBrush(Qt::NoBrush);
         painter.drawPath(shackle);
@@ -94,12 +96,13 @@ public:
     }
 
     /**
-     * @brief Confirm a lock once the client has committed its confined size.
+     * @brief Confirm the selected fullscreen mode without creating an input surface.
      * @param[in] frame KWin's visual window container, or null during teardown.
+     * @param[in] locked True for confinement, false for the entire monitor.
      * @post A renderer-specific child follows the frame for 800 ms, then fades.
      *       A missing scene leaves the window and compositor unchanged.
      */
-    void show(KWin::Item *frame)
+    void show(KWin::Item *frame, bool locked)
     {
         hide();
         if (!frame || !frame->scene() || !frame->scene()->renderer() || frame->size().isEmpty()) {
@@ -110,7 +113,7 @@ public:
             return;
         }
         m_item->setZ(1);
-        m_item->setImage(artwork());
+        m_item->setImage(artwork(locked));
         // Keep the badge centered on live resize without restarting its timer.
         const auto center = [this, frame] {
             const auto rect = bounds(frame->size());
@@ -119,8 +122,8 @@ public:
         };
         center();
         QObject::connect(frame, &KWin::Item::sizeChanged, m_item.get(), center);
-        // Destroying the image on unlock or close cancels this callback.
-        qCDebug(indicatorLog) << "Lock shown";
+        // A new choice or a closed window destroys the image and cancels this callback.
+        qCDebug(indicatorLog) << (locked ? "Lock shown" : "Unlock shown");
         QTimer::singleShot(800, Qt::PreciseTimer, m_item.get(), [this] {
             qCDebug(indicatorLog) << "Fade started";
             m_fade.start();
@@ -129,7 +132,7 @@ public:
 
     /**
      * @brief Cancel the hold or fade immediately. No input arguments.
-     * @post No badge remains, including after repeated unlock requests.
+     * @post No badge remains, including after repeated cancellation.
      */
     void hide()
     {

@@ -62,30 +62,34 @@ public:
             if (m_confined && m_window->isFullScreen() && m_window->isRequestedFullScreen()) {
                 apply();
             }
-            updateIndicator();
+            updateIndicator(Feedback::FullscreenChange);
         });
     }
 
     /**
-     * @brief Switch the tracked window between its previous frame and the monitor.
-     * @pre No arguments. Reads the current and requested fullscreen states.
-     * @post If both states are fullscreen, the new mode is remembered for this
-     *       window and applied immediately. Otherwise the shortcut has no effect.
+     * @brief Toggle the active window's fullscreen policy before or during playback.
+     * @pre No arguments. The requested and committed states must agree.
+     * @post A normal window keeps its geometry. An active fullscreen client is
+     *       resized immediately. A transition in progress ignores the shortcut.
      */
     void toggle()
     {
-        if (m_window->isFullScreen() && m_window->isRequestedFullScreen()) {
-            m_confined = !m_confined;
-            m_preferences.record(applicationId(), m_confined);
+        const bool fullscreen = m_window->isFullScreen();
+        if (fullscreen != m_window->isRequestedFullScreen()) {
+            return;
+        }
+        m_confined = !m_confined;
+        m_preferences.record(applicationId(), m_confined);
+        if (fullscreen) {
             apply();
-            updateIndicator();
-            if (m_preferences.notify) {
-                auto message = QDBusMessage::createMethodCall("org.kde.plasmashell",
-                    "/org/kde/osdService", "org.kde.osdService", "showText");
-                message << QStringLiteral("preferences-system-windows")
-                        << (m_confined ? tr("Fullscreen in window") : tr("Fullscreen on monitor"));
-                QDBusConnection::sessionBus().send(message);
-            }
+        }
+        updateIndicator(Feedback::Shortcut);
+        if (m_preferences.notify) {
+            auto message = QDBusMessage::createMethodCall("org.kde.plasmashell",
+                "/org/kde/osdService", "org.kde.osdService", "showText");
+            message << QStringLiteral("preferences-system-windows")
+                    << (m_confined ? tr("Fullscreen locked to this window") : tr("Fullscreen unlocked"));
+            QDBusConnection::sessionBus().send(message);
         }
     }
 
@@ -112,16 +116,40 @@ public:
     }
 
 private:
+    /// Automatic entry confirms a lock. Only explicit shortcuts show an unlock.
+    enum class Feedback { Shortcut, FullscreenChange };
+
     /**
-     * @brief Arm feedback on lock or remembered entry, never ordinary resizing.
-     * @post Unlock and fullscreen exit cancel any active feedback immediately.
+     * @brief Replace any stale badge when the user or client changes modes.
+     * @param[in] reason Shortcut press or fullscreen state transition.
+     * @post Shows the result immediately except when waiting for a smaller
+     *       fullscreen frame. Automatic exits and monitor entries stay silent.
      */
-    void updateIndicator()
+    void updateIndicator(Feedback reason)
     {
         cancelIndicator();
-        m_pendingLock = m_preferences.showLock && m_confined && m_window->isFullScreen()
-            && m_window->isRequestedFullScreen();
-        confirmLock();
+        if (!m_preferences.showLock) {
+            return;
+        }
+        if (m_window->isFullScreen() && m_window->isRequestedFullScreen() && m_confined) {
+            m_pendingLock = true;
+            confirmLock();
+        } else if (reason == Feedback::Shortcut) {
+            showIndicator();
+        }
+    }
+
+    /**
+     * @brief Draw the current policy inside the window, including before fullscreen.
+     * @pre No arguments. The caller checked the user's feedback preference.
+     * @post Shows a closed or open padlock. A missing scene has no effect.
+     */
+    void showIndicator()
+    {
+        if (auto *item = m_window->windowItem()) {
+            m_indicator = std::make_unique<LockIndicator>();
+            m_indicator->show(item->windowContainer(), m_confined);
+        }
     }
 
     /**
@@ -134,13 +162,11 @@ private:
         if (!m_pendingLock || !m_window->isFullScreen() || !m_window->isRequestedFullScreen()) {
             return;
         }
-        auto *item = m_window->windowItem();
-        if (!item || !usable(m_window->frameGeometry(), output())) {
+        if (!m_window->windowItem() || !usable(m_window->frameGeometry(), output())) {
             return;
         }
         m_pendingLock = false;
-        m_indicator = std::make_unique<LockIndicator>();
-        m_indicator->show(item->windowContainer());
+        showIndicator();
     }
 
     /**
@@ -271,7 +297,7 @@ private:
     /// Recursion guard set only during the synchronous moveResize call.
     bool m_applying = false;
     bool m_pendingLock = false; ///< Wait for a committed confined frame.
-    std::unique_ptr<LockIndicator> m_indicator; ///< Exists only for a locked window.
+    std::unique_ptr<LockIndicator> m_indicator; ///< Current lock or unlock feedback.
 };
 
 /**

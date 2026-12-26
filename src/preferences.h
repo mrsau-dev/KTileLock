@@ -18,7 +18,7 @@ struct Preferences
     bool confined = false; ///< Initial mode for an unknown application.
     bool remember = true; ///< Keep each window's explicit choice while it exists.
     bool followTiles = true; ///< Consult the active desktop layout for missing frames.
-    bool showLock = true; ///< Briefly confirm confined fullscreen inside its window.
+    bool showLock = true; ///< Show lock and unlock feedback inside the window.
     bool notify = false; ///< Show the Plasma overlay after a manual switch.
     bool persist = true; ///< Reuse choices across application and session restarts.
     QMap<QString, bool> profiles; ///< Explicit startup modes override history.
