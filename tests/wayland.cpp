@@ -225,6 +225,8 @@ protected:
     {
         if (event->button() == Qt::LeftButton) {
             qInfo("Client left press");
+        } else if (event->button() == Qt::RightButton) {
+            qInfo("Client right press");
         }
     }
 

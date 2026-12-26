@@ -13,21 +13,17 @@ namespace TileFullscreen
 /**
  * @brief Translate a fullscreen frame without changing its dimensions.
  * @param[in] start Committed frame captured at button press.
- * @param[in] area Bounds of the original output in global logical pixels.
  * @param[in] offset Total pointer displacement since the press.
- * @return Frame clamped to that output, or the original for invalid inputs.
- *         Rounding the displacement preserves fractional window origins.
+ * @return The original size translated in global coordinates. KWin already
+ *         constrains the pointer to the desktop. Clamping the frame to any
+ *         single output would break the grab at monitor boundaries.
  */
-inline QRectF movedFrame(const QRectF &start, const QRectF &area, QPointF offset)
+inline QRectF movedFrame(const QRectF &start, QPointF offset)
 {
-    if (!start.isValid() || !area.contains(start)) {
+    if (!start.isValid()) {
         return start;
     }
-    const qreal dx = std::clamp(std::round(offset.x()), area.left() - start.left(),
-                               area.right() - start.right());
-    const qreal dy = std::clamp(std::round(offset.y()), area.top() - start.top(),
-                               area.bottom() - start.bottom());
-    return start.translated(dx, dy);
+    return start.translated(std::round(offset.x()), std::round(offset.y()));
 }
 
 /**
@@ -55,15 +51,15 @@ inline Qt::Edges resizeEdges(const QRectF &frame, const QPointF &point)
 
 /**
  * @brief Compute a drag target from the press frame, never a late client reply.
- * @param[in] start Original frame fully inside the output.
- * @param[in] area Current output bounds, including panels.
+ * @param[in] start Original frame, possibly spanning multiple outputs.
+ * @param[in] area Bounds of the grip's monitor extended to include the starting frame.
  * @param[in] edges One edge or a pair of adjoining edges.
  * @param[in] offset Pointer displacement from the original press.
  * @param[in] minimum Client's minimum frame size.
  * @param[in] maximum Client's maximum frame size.
  * @return Bounded rectangle with opposite edges fixed. Existing small windows
- *         never jump to the preferred minimum. A confined frame always stays
- *         smaller than the entire output in at least one dimension.
+ *         never jump to the preferred minimum. A smaller window cannot
+ *         grow to cover the entire resize area.
  */
 inline QRectF dragFrame(const QRectF &start, const QRectF &area, Qt::Edges edges,
                         QPointF offset, QSizeF minimum, QSizeF maximum)

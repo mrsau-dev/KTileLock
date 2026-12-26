@@ -43,6 +43,8 @@ public:
         m_preview.setSingleShot(true);
         connect(&m_preview, &QTimer::timeout, this, &DragFilter::preview);
         connect(KWin::workspace(), &KWin::Workspace::windowActivated, this, &DragFilter::reset);
+        // A layout change invalidates anchors. A window crossing a seam does not.
+        connect(KWin::workspace(), &KWin::Workspace::outputsChanged, this, &DragFilter::reset);
         if (auto *server = KWin::waylandServer()) {
             connect(server, &KWin::WaylandServer::lockStateChanged, this, &DragFilter::reset);
         }
@@ -68,6 +70,17 @@ public:
         if (window == m_target) {
             reset();
         }
+    }
+
+    /**
+     * @brief Identify the frame being positioned by this filter.
+     * @param[in] window Live window reporting a geometry change.
+     * @return True through the final release or Escape update, including
+     *         synchronous changes to KWin's preferred output.
+     */
+    bool dragging(const KWin::Window *window) const
+    {
+        return m_target == window && m_button != Qt::NoButton;
     }
 
     /**
@@ -98,7 +111,7 @@ public:
      */
     bool pointerMotion(KWin::PointerMotionEvent *event) override
     {
-        if (m_pressed && event->buttons.testFlag(Qt::LeftButton)) {
+        if (m_button != Qt::NoButton && event->buttons.testFlag(m_button)) {
             if (m_target) {
                 m_position = event->position;
                 if (!m_preview.isActive()) {
@@ -107,7 +120,7 @@ public:
             }
             return true;
         }
-        m_pressed = false;
+        m_button = Qt::NoButton;
         if (event->buttons == Qt::NoButton && !event->modifiersRelevantForShortcuts) {
             selectTarget(event->position, DragMode::Resize);
         } else if (m_target) {
@@ -117,43 +130,50 @@ public:
     }
 
     /**
-     * @brief Claim a KDE move gesture or a plain left press on a resize grip.
+     * @brief Match the exact button that started a move or resize.
      * @param[in] event Button state after KWin has updated pointer focus.
      * @return True for the captured pair. Other presses and ordinary clicks
      *         remain available to the application and KDE shortcuts.
      */
     bool pointerButton(KWin::PointerButtonEvent *event) override
     {
-        if (event->button != Qt::LeftButton) {
-            return false;
-        }
         if (event->state == KWin::PointerButtonState::Released) {
-            if (!m_pressed) {
+            if (m_button == Qt::NoButton || event->button != m_button) {
                 return false;
             }
-            m_pressed = false;
             m_position = event->position;
             preview();
             if (m_target && m_last != m_start) {
                 m_target->setFullscreenGeometryRestore(m_last);
             }
+            m_button = Qt::NoButton;
             reset();
             return true;
         }
-        m_pressed = false;
-        reset();
-        const auto modifiers = event->modifiersRelevantForShortcuts;
-        if (event->buttons != Qt::LeftButton || (modifiers && !isMoveGesture(modifiers))) {
+        // Do not let an additional button cancel the active grab.
+        if (event->buttons != event->button) {
             return false;
         }
-        selectTarget(event->position, modifiers ? DragMode::Move : DragMode::Resize);
+        m_button = Qt::NoButton;
+        reset();
+        const auto modifiers = event->modifiersRelevantForShortcuts;
+        const bool resize = event->button == Qt::LeftButton && !modifiers;
+        if (!resize && !isMoveGesture(event->button, modifiers)) {
+            return false;
+        }
+        selectTarget(event->position, resize ? DragMode::Resize : DragMode::Move);
         if (!m_target) {
             return false;
         }
-        m_pressed = true;
+        m_button = event->button;
         m_origin = m_position = event->position;
         m_last = m_start = m_target->frameGeometry();
-        m_area = output(m_target);
+        if (resize) {
+            // Include the existing overhang so a window dropped on a smaller
+            // display can shrink from any visible grip without first jumping.
+            const QRectF screen = KWin::workspace()->clientArea(KWin::FullScreenArea, m_target, m_origin);
+            m_area = screen.united(m_start);
+        }
         // The client may answer the last hover with its own cursor after the press.
         m_cursorChange = connect(m_mouse, &KWin::Cursor::cursorChanged, this,
                                  &DragFilter::keepDragCursor, Qt::QueuedConnection);
@@ -171,7 +191,7 @@ public:
             return false;
         }
         if (event->state == KWin::KeyboardKeyState::Pressed) {
-            m_escape = m_pressed && m_target;
+            m_escape = m_button != Qt::NoButton && m_target;
             if (m_escape) {
                 if (m_last != m_start && validDrag()) {
                     m_target->moveResize(m_start);
@@ -192,7 +212,7 @@ private:
      */
     void keepDragCursor()
     {
-        if (!m_pressed || !m_mouse || m_mouse->source() == &m_shape || !validDrag()
+        if (m_button == Qt::NoButton || !m_mouse || m_mouse->source() == &m_shape || !validDrag()
             || KWin::input()->isSelectingWindow() || !KWin::effects || KWin::effects->isScreenLocked()
             || KWin::effects->isMouseInterception() || KWin::effects->activeFullScreenEffect()) {
             return;
@@ -202,14 +222,21 @@ private:
     }
 
     /**
-     * @brief Respect the desktop's configured modifier and left-button action.
+     * @brief Allow Meta + right-drag alongside KDE's left-button move binding.
+     * @param[in] button Single button that started this gesture.
      * @param[in] modifiers Effective shortcut modifiers at button press.
-     * @return True for KDE's move binding only. Respect shortcut inhibition
-     *         and leave a remapped left button or extra modifiers to KWin.
+     * @return True for an enabled move gesture. Ordinary right-clicks,
+     *         extra modifiers and inhibited shortcuts stay with KDE or the app.
      */
-    static bool isMoveGesture(Qt::KeyboardModifiers modifiers)
+    static bool isMoveGesture(Qt::MouseButton button, Qt::KeyboardModifiers modifiers)
     {
-        if (!KWin::options || KWin::workspace()->globalShortcutsDisabled()
+        if (KWin::workspace()->globalShortcutsDisabled()) {
+            return false;
+        }
+        if (button == Qt::RightButton) {
+            return modifiers == Qt::MetaModifier;
+        }
+        if (button != Qt::LeftButton || !KWin::options
             || modifiers != KWin::options->commandAllModifier()) {
             return false;
         }
@@ -218,24 +245,13 @@ private:
     }
 
     /**
-     * @brief Obtain the bounds used for fullscreen requests.
-     * @param[in] window Live window under the pointer.
-     * @return Global output bounds, or an empty rectangle during disconnection.
-     */
-    static QRectF output(KWin::Window *window)
-    {
-        return window->output() ? QRectF(KWin::workspace()->clientArea(
-            KWin::FullScreenArea, window, window->output())) : QRectF();
-    }
-
-    /**
-     * @brief Verify a delayed preview still belongs to the same fullscreen frame.
-     * @return True when the window, mode, focus and output still permit a drag.
+     * @brief Validate a delayed preview, allowing the frame to change outputs.
+     * @return True while the focused window still accepts this gesture.
      */
     bool validDrag() const
     {
         return m_target && m_target->isActive() && m_eligible(m_target, m_mode)
-            && output(m_target) == m_area && !KWin::input()->pointer()->isConstrained();
+            && !KWin::input()->pointer()->isConstrained();
     }
 
     /**
@@ -251,7 +267,7 @@ private:
         }
         const QPointF offset = m_position - m_origin;
         const QRectF next = m_mode == DragMode::Move
-            ? movedFrame(m_start, m_area, offset)
+            ? movedFrame(m_start, offset)
             : dragFrame(m_start, m_area, m_edges, offset, m_target->minSize(), m_target->maxSize());
         if (next != m_last) {
             m_last = next;
@@ -279,7 +295,7 @@ private:
      * @brief Select the active fullscreen frame and show a themed drag cursor.
      * @param[in] point Global pointer position at hover or press.
      * @param[in] mode Moving may start anywhere. Resizing requires a grip.
-     * @post A covered, constrained, untracked or monitor-sized window keeps
+     * @post A covered, constrained, untracked or unlocked window keeps
      *       normal pointer handling. Never take ownership of KWin's cursor.
      */
     void selectTarget(QPointF point, DragMode mode)
@@ -299,8 +315,8 @@ private:
             reset();
             return;
         }
-        const auto area = output(window);
-        if (!usable(frame, area) || !area.contains(frame) || KWin::input()->findToplevel(point) != window) {
+        // The pointer can be on the other half of a window straddling a seam.
+        if (KWin::input()->findToplevel(point) != window) {
             reset();
             return;
         }
@@ -328,11 +344,11 @@ private:
     DragMode m_mode = DragMode::Resize; ///< Operation selected at press time.
     Qt::Edges m_edges; ///< Fixed grip during a drag.
     QTimer m_preview; ///< Coalesce motion from fast pointing devices.
-    bool m_pressed = false; ///< Match a consumed left press to its release.
+    Qt::MouseButton m_button = Qt::NoButton; ///< Consume only this button's release.
     bool m_escape = false; ///< Consume the release after a cancellation.
     QPointF m_origin; ///< Pointer press, in logical screen coordinates.
     QPointF m_position; ///< Latest pointer sample.
-    QRectF m_area; ///< Output bounds at press time.
+    QRectF m_area; ///< Resize bounds including any existing overhang at press time.
     QRectF m_start; ///< Original frame for anchoring and cancellation.
     QRectF m_last; ///< Last requested frame, independent of client latency.
 };

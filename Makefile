@@ -109,3 +109,4 @@ resize-test: all build/wayland-test build/fixture/kwin/plugins/resizeprobe.so
 	bash tests/resize-session.sh
 	bash tests/resize-session.sh qt disabled
 	bash tests/resize-session.sh qt move-disabled
+	bash tests/resize-session.sh qt standard cross

@@ -45,14 +45,20 @@ int main()
     using TileFullscreen::dragFrame;
     const QRectF frame(-1500, 100, 900, 600);
     using TileFullscreen::movedFrame;
-    assert(movedFrame(frame, other, {115, -36}) == frame.translated(115, -36));
-    assert(movedFrame(frame, other, {-9000, -5000}) == QRectF(-1920, 0, 900, 600));
-    assert(movedFrame(frame, other, {9000, 5000}) == QRectF(-900, 480, 900, 600));
-    assert(movedFrame(left, monitor, {230, 300}) == left.translated(230, 0));
-    assert(movedFrame(frame, {}, {20, 10}) == frame);
+    assert(movedFrame(frame, {115, -36}) == frame.translated(115, -36));
+    assert(movedFrame(frame, {1350, 0}) == QRectF(-150, 100, 900, 600));
+    assert(movedFrame(frame, {1750, 250}) == QRectF(250, 350, 900, 600));
+    // Full-height tile moving to a shorter laptop and a portrait display.
+    assert(movedFrame(left, {-1800, 360}) == QRectF(120, 714, 1506, 1440));
+    assert(movedFrame(left, {5010, -250}) == QRectF(6930, 104, 1506, 1440));
+    assert(movedFrame({}, {20, 10}).isEmpty());
     const auto fractional = frame.translated(0.25, 0.5);
-    assert(movedFrame(fractional, other, {2.6, -4.2}) == fractional.translated(3, -4));
+    assert(movedFrame(fractional, {2.6, -4.2}) == fractional.translated(3, -4));
     const QSizeF minimum(160, 100), maximum(4000, 3000);
+    const QRectF portrait(7040, 0, 1080, 1920);
+    const auto overhang = movedFrame(left, {5140, -250});
+    assert(dragFrame(overhang, portrait.united(overhang), Qt::LeftEdge, {500, 0}, minimum, maximum)
+           == overhang.adjusted(500, 0, 0, 0));
     assert(!resizeEdges(frame, frame.center()));
     assert(!resizeEdges(frame, {-600, 300}));
     assert(!resizeEdges(frame, {-1501, 100}));

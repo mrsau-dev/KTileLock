@@ -18,6 +18,8 @@ export KTILELOCK_VIDEO_TEST=0
 export KTILELOCK_RESIZE_DISABLED=0
 export KTILELOCK_MOVE_DISABLED=0
 export KTILELOCK_TEST_MODIFIER=Meta
+export KTILELOCK_CROSS_TEST=0
+if [[ ${3:-} == cross ]]; then export KTILELOCK_CROSS_TEST=1; fi
 if [[ ${2:-} == move-disabled && $client == qt ]]; then
     export KTILELOCK_MOVE_DISABLED=1
     echo 'MoveLocked=false' >> "$XDG_CONFIG_HOME/tilefullscreenrc"
@@ -30,7 +32,9 @@ if [[ ${2:-} == disabled && $client == qt ]]; then
     echo 'ResizeLocked=false' >> "$XDG_CONFIG_HOME/tilefullscreenrc"
 fi
 if ! timeout 38s dbus-run-session -- bash -eu > "$sandbox/resize.log" 2>&1 <<'SESSION'
-kwin_wayland --virtual --width 1920 --height 1080 --socket ktilelock-resize-test \
+layout=(--width 1920 --height 1080)
+if [[ $KTILELOCK_CROSS_TEST == 1 ]]; then layout=(--width 1280 --height 800 --output-count 3); fi
+kwin_wayland --virtual "${layout[@]}" --socket ktilelock-resize-test \
     --no-lockscreen --no-kactivities &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
@@ -61,6 +65,7 @@ for ((i=0;i<200;i++)); do
     if grep -qE '^PASS: (fullscreen drag|disabled movement)' "$HOME/resize.log"; then
         if [[ $client == qt ]]; then
             [[ $(grep -c '^Client left press' "$HOME/resize.log") == $((1 + KTILELOCK_RESIZE_DISABLED)) ]]
+            [[ $(grep -c '^Client right press' "$HOME/resize.log") == "$KTILELOCK_CROSS_TEST" ]]
             ! grep -q 'Unexpected resize cancellation key' "$HOME/resize.log" || exit 1
         fi
         exit 0
@@ -70,7 +75,7 @@ done
 exit 1
 SESSION
 then
-    grep -E 'Resize |resizeprobe|tilefullscreen|Client left|Unexpected|fatal|FATAL|error:|ERROR:|symbol|^PASS:' "$sandbox/resize.log" | tail -22 >&2 || true
+    grep -E 'Resize |resizeprobe|tilefullscreen|Client (left|right)|Unexpected|fatal|FATAL|error:|ERROR:|symbol|^PASS:' "$sandbox/resize.log" | uniq | tail -n 24 >&2 || true
     exit 1
 fi
 grep '^PASS:' "$sandbox/resize.log"

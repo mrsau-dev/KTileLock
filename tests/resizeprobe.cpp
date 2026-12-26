@@ -49,7 +49,7 @@ private:
 
     /**
      * @brief Place the virtual pointer at a global coordinate.
-     * @param[in] point Test position on the sole virtual output.
+     * @param[in] point Global position across the virtual outputs.
      * @post Completes one motion frame via KWin's normal input filters.
      */
     static void move(QPointF point)
@@ -59,13 +59,14 @@ private:
     }
 
     /**
-     * @brief Press or release the virtual left button.
+     * @brief Press or release one virtual mouse button.
      * @param[in] state Button state to dispatch.
+     * @param[in] code Linux mouse button code, left by default.
      * @post KWin processes a complete button frame.
      */
-    static void button(PointerButtonState state)
+    static void button(PointerButtonState state, quint32 code = BTN_LEFT)
     {
-        input()->pointer()->processButton(BTN_LEFT, state, now());
+        input()->pointer()->processButton(code, state, now());
         input()->pointer()->processFrame();
     }
 
@@ -111,12 +112,16 @@ private:
         if (m_video && !window->caption().contains("KTileLock video")) {
             return;
         }
+        if (m_cross && m_step >= 11) {
+            crossOutputs(window, frame);
+            return;
+        }
         switch (m_step) {
         case 0:
             if (full || frame.width() > 1400 || frame.width() < 300) {
                 return;
             }
-            window->moveResize({140, 100, 800, 500});
+            window->moveResize({m_cross ? 1420.0 : 140.0, 100, 800, 500});
             break;
         case 1:
             m_original = frame;
@@ -131,6 +136,11 @@ private:
                 move(frame.center());
                 button(pressed);
                 button(released);
+                // In browsers a plain right-click opens a menu and takes focus.
+                if (m_cross && qEnvironmentVariable("client") == "qt") {
+                    button(pressed, BTN_RIGHT);
+                    button(released, BTN_RIGHT);
+                }
             }
             move({frame.right() - 2, right});
             break;
@@ -261,6 +271,122 @@ private:
     }
 
     /**
+     * @brief Move from the middle monitor to the left, cancel, then cross
+     *        both seams, regrab a straddling frame and drop on the right.
+     * @param[in] window Active client of the isolated virtual compositor.
+     * @param[in] frame Committed frame on this tick.
+     * @post Reports success only after exit and re-entry at the new position.
+     */
+    void crossOutputs(Window *window, const QRectF &frame)
+    {
+        const bool full = window->isFullScreen();
+        const auto pressed = PointerButtonState::Pressed;
+        const auto released = PointerButtonState::Released;
+        const QRectF left(100, 120, m_expected.width(), m_expected.height());
+        const QRectF seam(930, 90, m_expected.width(), m_expected.height());
+        const QRectF right(2700, 145, m_expected.width(), m_expected.height());
+        if (m_step != 16 && m_step != 21
+            && (!full || (m_video && !window->caption().contains("video playing")))) {
+            return;
+        }
+        switch (m_step) {
+        case 11:
+            if (frame != m_expected || workspace()->outputs().size() != 3) {
+                return;
+            }
+            move(frame.center());
+            modifier(true);
+            button(pressed, BTN_RIGHT);
+            move(left.center());
+            break;
+        case 12:
+            if (frame != left || window->output() != workspace()->outputAt(left.center())) {
+                return;
+            }
+            modifier(false);
+            key(KEY_ESC);
+            button(released, BTN_RIGHT);
+            break;
+        case 13:
+            if (frame != m_expected || QRectF(window->fullscreenGeometryRestore()) != m_expected) {
+                return;
+            }
+            move(frame.center());
+            modifier(true);
+            button(pressed, BTN_LEFT);
+            move(left.center());
+            break;
+        case 14:
+            if (frame != left) {
+                return;
+            }
+            move(seam.center());
+            button(released, BTN_LEFT);
+            modifier(false);
+            break;
+        case 15:
+            if (frame != seam || QRectF(window->fullscreenGeometryRestore()) != seam) {
+                return;
+            }
+            key(m_video ? KEY_ESC : KEY_F11);
+            break;
+        case 16:
+            if (full || frame != seam) {
+                return;
+            }
+            enter(frame);
+            break;
+        case 17:
+            if (frame != seam) {
+                return;
+            }
+            // The grip is on the left output, the window center on the middle one.
+            move({frame.left() + 2, frame.center().y()});
+            button(pressed);
+            move({frame.left() + 52, frame.center().y()});
+            break;
+        case 18:
+            if (frame != seam.adjusted(50, 0, 0, 0)) {
+                return;
+            }
+            key(KEY_ESC);
+            button(released);
+            break;
+        case 19:
+            if (frame != seam) {
+                return;
+            }
+            move(frame.center());
+            modifier(true);
+            button(pressed, BTN_RIGHT);
+            modifier(false);
+            move(right.center());
+            break;
+        case 20:
+            if (frame != right || window->output() != workspace()->outputAt(right.center())) {
+                return;
+            }
+            button(released, BTN_RIGHT);
+            key(m_video ? KEY_ESC : KEY_F11);
+            break;
+        case 21:
+            if (full || frame != right) {
+                return;
+            }
+            enter(frame);
+            break;
+        case 22:
+            if (frame != right) {
+                return;
+            }
+            m_timer.stop();
+            qInfo("PASS: fullscreen drag with both buttons, three outputs, Escape, seam and re-entry");
+            break;
+        }
+        ++m_step;
+    }
+
+    /**
      * @brief Request fullscreen through the same control as a user.
      * @param[in] frame Normal window containing the local video button.
      * @post Clicks the page for a video test or presses F11 for a whole window.
@@ -277,6 +403,7 @@ private:
     }
 
     const bool m_video = qEnvironmentVariable("KTILELOCK_VIDEO_TEST") == "1"; ///< Local video mode.
+    const bool m_cross = qEnvironmentVariable("KTILELOCK_CROSS_TEST") == "1"; ///< Three outputs.
     QTimer m_timer; ///< Allow real clients time to commit each configure.
     int m_step = 0; ///< Current action or pending assertion.
     QRectF m_original; ///< Initial normal frame.

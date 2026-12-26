@@ -35,20 +35,35 @@ public:
      * @brief Start tracking a normal window using the current policy.
      * @param[in] window Non-null KWin window. KWin owns it for the controller's lifetime.
      * @param[in] preferences Shared policy owned by the plugin.
+     * @param[in] drag Shared pointer filter identifying deliberate output crossings.
      * @param[in] parent Plugin that owns and destroys this controller.
      * @post The first usable frame is cached if available. Geometry and fullscreen
      *       changes are connected without changing the window's current size.
      */
-    Controller(Window *window, Preferences &preferences, QObject *parent)
+    Controller(Window *window, Preferences &preferences, const DragFilter &drag, QObject *parent)
         : QObject(parent)
         , m_window(window)
         , m_preferences(preferences)
+        , m_drag(drag)
     {
         resetMode();
         remember();
         connect(window, &Window::frameGeometryChanged, this, &Controller::remember);
         connect(window, &Window::frameGeometryChanged, this, &Controller::confirmLock);
         connect(window, &Window::frameGeometryAboutToChange, this, &Controller::onRequest);
+        /**
+         * @brief Record an explicit drop, which may span two screens.
+         * @pre KWin has updated its restore frame during button release.
+         * @post Only placements committed by our drag gestures bypass the
+         *       single-output clamp on the next fullscreen entry.
+         */
+        connect(window, &Window::fullscreenGeometryRestoreChanged, this, [this] {
+            if (m_drag.dragging(m_window)) {
+                m_drop = m_window->fullscreenGeometryRestore();
+            }
+        });
+        // Revert to normal placement if the screens themselves change.
+        connect(KWin::workspace(), &KWin::Workspace::outputsChanged, this, [this] { m_drop = {}; });
         /**
          * @brief Handle clients that commit fullscreen without a pending resize.
          * @pre KWin has signalled a state change for the tracked window. No arguments.
@@ -234,7 +249,10 @@ private:
     void onRequest()
     {
         const bool switchingOutputs = m_window->moveResizeOutput() != m_window->output();
-        if (!m_confined || m_applying || (m_window->isFullScreen() && !switchingOutputs)
+        // The drag already supplied the exact global position. Projecting the
+        // original restore frame here would pull it back to the previous tile.
+        if (!m_confined || m_applying || m_drag.dragging(m_window)
+            || (m_window->isFullScreen() && !switchingOutputs)
             || !m_window->isRequestedFullScreen()) {
             return;
         }
@@ -253,6 +271,9 @@ private:
     QRectF targetFrame(const QRectF &area) const
     {
         const QRectF restore = m_window->fullscreenGeometryRestore();
+        if (restore == m_drop && area.intersects(restore)) {
+            return restore;
+        }
         const QRectF previous = project(m_previous, m_sourceArea, area);
         const auto *cursors = KWin::Cursors::self();
         const QPointF mouse = cursors && cursors->mouse() ? cursors->mouse()->pos() : QCursor::pos();
@@ -299,8 +320,10 @@ private:
     /// KWin-owned window observed until the workspace removes it.
     Window *const m_window;
     Preferences &m_preferences; ///< Shared policy, valid throughout the controller lifetime.
+    const DragFilter &m_drag; ///< Distinguish pointer drags from KWin output changes.
     /// Last usable windowed frame, empty until one has been observed.
     QRectF m_previous;
+    QRectF m_drop; ///< Last explicit placement, possibly spanning two outputs.
     QRectF m_sourceArea; ///< Output bounds associated with the cached frame.
     /// True for confined mode. Initialized independently for each window.
     bool m_confined = false;
@@ -335,11 +358,15 @@ public:
          */
         const auto track = [this](Window *window) {
             if (window->isNormalWindow() && !m_controllers.contains(window)) {
-                m_controllers.insert(window, new Controller(window, m_preferences, this));
-                // A transition invalidates both the original anchor and the cursor.
+                m_controllers.insert(window, new Controller(window, m_preferences, m_drag, this));
+                // A fullscreen transition ends a grab. A drag may change outputs.
                 const auto endDrag = [this, window] { m_drag.forget(window); };
                 connect(window, &Window::fullScreenChanged, this, endDrag);
-                connect(window, &Window::outputChanged, this, endDrag);
+                connect(window, &Window::outputChanged, this, [this, window] {
+                    if (!m_drag.dragging(window)) {
+                        m_drag.forget(window);
+                    }
+                });
             }
         };
         connect(ws, &KWin::Workspace::windowAdded, this, track);

@@ -2,6 +2,12 @@
 
 [VERSION](VERSION) contains the current release number. Each release has a matching Git tag with a leading `v`. Changes made before the first public release are grouped into the initial entry.
 
+## 0.3.1
+
+- Fix locked fullscreen dragging with Meta + right mouse button. Keep ordinary right-clicks available to the app.
+- Let moves cross monitor edges in either direction. Keep the pointer anchored to the frame and save the new position on release.
+- Preserve a drop across two screens on fullscreen re-entry and allow resizing from a visible edge on either monitor.
+
 ## 0.3.0
 
 - Move a locked fullscreen window with KDE’s window move gesture (normally Meta + left-drag). Release to keep the position, or press Esc to cancel.
