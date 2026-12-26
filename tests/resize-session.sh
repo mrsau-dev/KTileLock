@@ -16,9 +16,17 @@ export client=${1:-qt}
 case $client in qt|google-chrome|brave-browser) ;; *) exit 2;; esac
 export KTILELOCK_VIDEO_TEST=0
 export KTILELOCK_RESIZE_DISABLED=0
+export KTILELOCK_MOVE_DISABLED=0
+export KTILELOCK_TEST_MODIFIER=Meta
+if [[ ${2:-} == move-disabled && $client == qt ]]; then
+    export KTILELOCK_MOVE_DISABLED=1
+    echo 'MoveLocked=false' >> "$XDG_CONFIG_HOME/tilefullscreenrc"
+fi
 if [[ ${2:-} == video && $client != qt ]]; then export KTILELOCK_VIDEO_TEST=1; fi
 if [[ ${2:-} == disabled && $client == qt ]]; then
     export KTILELOCK_RESIZE_DISABLED=1
+    export KTILELOCK_TEST_MODIFIER=Alt
+    printf '\n[MouseBindings]\nCommandAllKey=Alt\n' >> "$XDG_CONFIG_HOME/kwinrc"
     echo 'ResizeLocked=false' >> "$XDG_CONFIG_HOME/tilefullscreenrc"
 fi
 if ! timeout 38s dbus-run-session -- bash -eu > "$sandbox/resize.log" 2>&1 <<'SESSION'
@@ -50,7 +58,7 @@ app=$!
 trap 'kill "$app" "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
 for ((i=0;i<200;i++)); do
     kill -0 "$app" "$pid"
-    if grep -qE '^PASS: (resize cursor|disabled resizing)' "$HOME/resize.log"; then
+    if grep -qE '^PASS: (fullscreen drag|disabled movement)' "$HOME/resize.log"; then
         if [[ $client == qt ]]; then
             [[ $(grep -c '^Client left press' "$HOME/resize.log") == $((1 + KTILELOCK_RESIZE_DISABLED)) ]]
             ! grep -q 'Unexpected resize cancellation key' "$HOME/resize.log" || exit 1

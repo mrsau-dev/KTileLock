@@ -50,6 +50,9 @@ public:
         m_persist = option(form, tr("Reuse the last choice when reopening an app"));
         connect(m_remember, &QCheckBox::toggled, m_persist, &QWidget::setEnabled);
         m_tiles = option(form, tr("Use the KDE tile under the pointer if the old size is missing"));
+        m_move = option(form, tr("Move locked fullscreen windows with KDE’s window move gesture"));
+        m_move->setObjectName("moveLocked");
+        m_move->setToolTip(tr("Hold the window action key (usually Meta) and drag with the left mouse button."));
         m_resize = option(form, tr("Drag edges and corners to resize locked fullscreen windows"));
         m_resize->setObjectName("resizeLocked");
         m_lock = option(form, tr("Briefly show a padlock when locking or unlocking fullscreen"));
@@ -154,6 +157,7 @@ public:
         m_values.remember = m_remember->isChecked();
         m_values.persist = m_persist->isChecked();
         m_values.followTiles = m_tiles->isChecked();
+        m_values.moveLocked = m_move->isChecked();
         m_values.resizeLocked = m_resize->isChecked();
         m_values.showLock = m_lock->isChecked();
         m_values.notify = m_notify->isChecked();
@@ -206,6 +210,7 @@ private:
         m_persist->setEnabled(values.remember);
         m_persist->setChecked(values.persist);
         m_tiles->setChecked(values.followTiles);
+        m_move->setChecked(values.moveLocked);
         m_resize->setChecked(values.resizeLocked);
         m_lock->setChecked(values.showLock);
         m_notify->setChecked(values.notify);
@@ -253,6 +258,7 @@ private:
     QCheckBox *m_remember; ///< Per-window memory.
     QCheckBox *m_persist; ///< Per-application history.
     QCheckBox *m_tiles; ///< Consult the current KDE tile layout.
+    QCheckBox *m_move; ///< Enable the desktop move gesture in locked fullscreen.
     QCheckBox *m_resize; ///< Allow edge drags while locked in fullscreen.
     QCheckBox *m_lock; ///< Draw the current mode on a toggle or confined entry.
     QCheckBox *m_notify; ///< Manual switch feedback.

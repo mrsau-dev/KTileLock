@@ -18,6 +18,7 @@ struct Preferences
     bool confined = false; ///< Initial mode for an unknown application.
     bool remember = true; ///< Keep each window's explicit choice while it exists.
     bool followTiles = true; ///< Consult the active desktop layout for missing frames.
+    bool moveLocked = true; ///< Extend KDE’s move gesture to confined fullscreen.
     bool resizeLocked = true; ///< Allow border drags only in confined fullscreen.
     bool showLock = true; ///< Show lock and unlock feedback inside the window.
     bool notify = false; ///< Show the Plasma overlay after a manual switch.
@@ -78,6 +79,7 @@ struct Preferences
         result.confined = file.value("General/Confined", result.confined).toBool();
         result.remember = file.value("General/Remember", result.remember).toBool();
         result.followTiles = file.value("General/FollowTiles", result.followTiles).toBool();
+        result.moveLocked = file.value("General/MoveLocked", result.moveLocked).toBool();
         result.resizeLocked = file.value("General/ResizeLocked", result.resizeLocked).toBool();
         result.showLock = file.value("General/ShowLock", result.showLock).toBool();
         result.notify = file.value("General/Notify", result.notify).toBool();
@@ -99,6 +101,7 @@ struct Preferences
         file.setValue("General/Confined", confined);
         file.setValue("General/Remember", remember);
         file.setValue("General/FollowTiles", followTiles);
+        file.setValue("General/MoveLocked", moveLocked);
         file.setValue("General/ResizeLocked", resizeLocked);
         file.setValue("General/ShowLock", showLock);
         file.setValue("General/Notify", notify);

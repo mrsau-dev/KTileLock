@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /** @file
- *  @brief Handle only plain left drags on an active, confined fullscreen frame.
+ *  @brief Move and resize the active confined fullscreen window using KWin input.
  */
 #pragma once
 
 #include "geometry.h"
-#include "resizegeometry.h"
+#include "draggeometry.h"
 
 #include <cursorsource.h>
+#include <effect/effecthandler.h>
 #include <input_event.h>
+#include <options.h>
 #include <pointer_input.h>
 #include <wayland_server.h>
 #include <window.h>
@@ -20,26 +22,29 @@
 
 namespace TileFullscreen
 {
+/// The drag type stays fixed even if the modifier is lifted.
+enum class DragMode { Move, Resize };
+
 /// One pointer grab per compositor. No input surface is placed over the video.
-class ResizeFilter final : public QObject, public KWin::InputEventFilter
+class DragFilter final : public QObject, public KWin::InputEventFilter
 {
 public:
     /**
      * @brief Install a filter after screen locking, effects and native resizing.
-     * @param[in] eligible Policy lookup for a live, focused window.
+     * @param[in] eligible Policy lookup for a live window and requested operation.
      * @post Observes input until destruction. Motion is combined into at most
      *       one preview per 16 ms, with an immediate final update on release.
      */
-    explicit ResizeFilter(std::function<bool(KWin::Window *)> eligible)
-        : InputEventFilter(KWin::InputFilterOrder::WindowAction)
+    explicit DragFilter(std::function<bool(KWin::Window *, DragMode)> eligible)
+        : InputEventFilter(KWin::InputFilterOrder::Decoration)
         , m_eligible(std::move(eligible))
     {
         m_preview.setInterval(16);
         m_preview.setSingleShot(true);
-        connect(&m_preview, &QTimer::timeout, this, &ResizeFilter::preview);
-        connect(KWin::workspace(), &KWin::Workspace::windowActivated, this, &ResizeFilter::reset);
+        connect(&m_preview, &QTimer::timeout, this, &DragFilter::preview);
+        connect(KWin::workspace(), &KWin::Workspace::windowActivated, this, &DragFilter::reset);
         if (auto *server = KWin::waylandServer()) {
-            connect(server, &KWin::WaylandServer::lockStateChanged, this, &ResizeFilter::reset);
+            connect(server, &KWin::WaylandServer::lockStateChanged, this, &DragFilter::reset);
         }
         KWin::input()->installInputEventFilter(this);
     }
@@ -48,7 +53,7 @@ public:
      * @brief Release the temporary cursor before destroying its source.
      * @post KWin automatically unregisters the input filter in the base destructor.
      */
-    ~ResizeFilter() override
+    ~DragFilter() override
     {
         reset();
     }
@@ -72,6 +77,10 @@ public:
      */
     void reset()
     {
+        if (m_cursorChange) {
+            disconnect(m_cursorChange);
+            m_cursorChange = {};
+        }
         m_preview.stop();
         m_target.clear();
         m_edges = {};
@@ -100,7 +109,7 @@ public:
         }
         m_pressed = false;
         if (event->buttons == Qt::NoButton && !event->modifiersRelevantForShortcuts) {
-            hover(event->position);
+            selectTarget(event->position, DragMode::Resize);
         } else if (m_target) {
             reset();
         }
@@ -108,7 +117,7 @@ public:
     }
 
     /**
-     * @brief Claim an unmodified left press on a grip and its matching release.
+     * @brief Claim a KDE move gesture or a plain left press on a resize grip.
      * @param[in] event Button state after KWin has updated pointer focus.
      * @return True for the captured pair. Other presses and ordinary clicks
      *         remain available to the application and KDE shortcuts.
@@ -133,10 +142,11 @@ public:
         }
         m_pressed = false;
         reset();
-        if (event->modifiersRelevantForShortcuts || event->buttons != Qt::LeftButton) {
+        const auto modifiers = event->modifiersRelevantForShortcuts;
+        if (event->buttons != Qt::LeftButton || (modifiers && !isMoveGesture(modifiers))) {
             return false;
         }
-        hover(event->position);
+        selectTarget(event->position, modifiers ? DragMode::Move : DragMode::Resize);
         if (!m_target) {
             return false;
         }
@@ -144,6 +154,9 @@ public:
         m_origin = m_position = event->position;
         m_last = m_start = m_target->frameGeometry();
         m_area = output(m_target);
+        // The client may answer the last hover with its own cursor after the press.
+        m_cursorChange = connect(m_mouse, &KWin::Cursor::cursorChanged, this,
+                                 &DragFilter::keepDragCursor, Qt::QueuedConnection);
         return true;
     }
 
@@ -173,6 +186,38 @@ public:
 
 private:
     /**
+     * @brief Keep the grab visible when a late client cursor update arrives.
+     * @post Remember the newest client cursor for release. Yield to desktop
+     *       effects, selection and the lock screen, and ignore stale callbacks.
+     */
+    void keepDragCursor()
+    {
+        if (!m_pressed || !m_mouse || m_mouse->source() == &m_shape || !validDrag()
+            || KWin::input()->isSelectingWindow() || !KWin::effects || KWin::effects->isScreenLocked()
+            || KWin::effects->isMouseInterception() || KWin::effects->activeFullScreenEffect()) {
+            return;
+        }
+        m_previous = m_mouse->source();
+        m_mouse->setSource(&m_shape);
+    }
+
+    /**
+     * @brief Respect the desktop's configured modifier and left-button action.
+     * @param[in] modifiers Effective shortcut modifiers at button press.
+     * @return True for KDE's move binding only. Respect shortcut inhibition
+     *         and leave a remapped left button or extra modifiers to KWin.
+     */
+    static bool isMoveGesture(Qt::KeyboardModifiers modifiers)
+    {
+        if (!KWin::options || KWin::workspace()->globalShortcutsDisabled()
+            || modifiers != KWin::options->commandAllModifier()) {
+            return false;
+        }
+        const auto action = KWin::options->commandAll1();
+        return action == KWin::Options::MouseMove || action == KWin::Options::MouseUnrestrictedMove;
+    }
+
+    /**
      * @brief Obtain the bounds used for fullscreen requests.
      * @param[in] window Live window under the pointer.
      * @return Global output bounds, or an empty rectangle during disconnection.
@@ -189,12 +234,12 @@ private:
      */
     bool validDrag() const
     {
-        return m_target && m_target->isActive() && m_eligible(m_target)
+        return m_target && m_target->isActive() && m_eligible(m_target, m_mode)
             && output(m_target) == m_area && !KWin::input()->pointer()->isConstrained();
     }
 
     /**
-     * @brief Request the latest size using the fixed press anchor.
+     * @brief Request the latest position or size using the fixed press anchor.
      * @post Updates only the fullscreen geometry. A lost target cancels the
      *       interaction. Restore geometry changes only on successful release.
      */
@@ -204,8 +249,10 @@ private:
             reset();
             return;
         }
-        const QRectF next = dragFrame(m_start, m_area, m_edges, m_position - m_origin,
-                                      m_target->minSize(), m_target->maxSize());
+        const QPointF offset = m_position - m_origin;
+        const QRectF next = m_mode == DragMode::Move
+            ? movedFrame(m_start, m_area, offset)
+            : dragFrame(m_start, m_area, m_edges, offset, m_target->minSize(), m_target->maxSize());
         if (next != m_last) {
             m_last = next;
             m_target->moveResize(next);
@@ -229,25 +276,26 @@ private:
     }
 
     /**
-     * @brief Display a themed resize cursor only over an eligible grip.
+     * @brief Select the active fullscreen frame and show a themed drag cursor.
      * @param[in] point Global pointer position at hover or press.
+     * @param[in] mode Moving may start anywhere. Resizing requires a grip.
      * @post A covered, constrained, untracked or monitor-sized window keeps
      *       normal pointer handling. Never take ownership of KWin's cursor.
      */
-    void hover(QPointF point)
+    void selectTarget(QPointF point, DragMode mode)
     {
         auto *pointer = KWin::input()->pointer();
         auto *window = pointer->focus();
         if (!window || !window->isActive() || !window->isFullScreen()
-            || !m_eligible(window) || pointer->isConstrained()) {
+            || !m_eligible(window, mode) || pointer->isConstrained()) {
             if (m_mouse) {
                 reset();
             }
             return;
         }
         const QRectF frame = window->frameGeometry();
-        const auto edges = resizeEdges(frame, point);
-        if (!edges) {
+        const auto edges = mode == DragMode::Resize ? resizeEdges(frame, point) : Qt::Edges{};
+        if (!frame.contains(point) || (mode == DragMode::Resize && !edges)) {
             reset();
             return;
         }
@@ -257,24 +305,27 @@ private:
             return;
         }
         auto *mouse = KWin::Cursors::self()->mouse();
-        if (window == m_target && m_edges == edges && mouse->source() == &m_shape) {
+        if (window == m_target && m_mode == mode && m_edges == edges && mouse->source() == &m_shape) {
             return;
         }
         reset();
         m_target = window;
+        m_mode = mode;
         m_edges = edges;
         m_shape.setTheme(pointer->cursorTheme());
-        m_shape.setShape(cursorShape(edges));
+        m_shape.setShape(mode == DragMode::Move ? Qt::ClosedHandCursor : cursorShape(edges));
         m_mouse = mouse;
         m_previous = mouse->source();
         mouse->setSource(&m_shape);
     }
 
-    std::function<bool(KWin::Window *)> m_eligible; ///< Current confinement policy.
+    std::function<bool(KWin::Window *, DragMode)> m_eligible; ///< Current confinement policy.
     QPointer<KWin::Window> m_target; ///< Hovered window or owner of the current drag.
     QPointer<KWin::Cursor> m_mouse; ///< Compositor cursor, weak during shutdown.
+    QMetaObject::Connection m_cursorChange; ///< Watch cursor updates only during a grab.
     QPointer<KWin::CursorSource> m_previous; ///< Original client or compositor cursor.
-    KWin::ShapeCursorSource m_shape; ///< Resize cursor using the desktop theme.
+    KWin::ShapeCursorSource m_shape; ///< Move or resize cursor using the desktop theme.
+    DragMode m_mode = DragMode::Resize; ///< Operation selected at press time.
     Qt::Edges m_edges; ///< Fixed grip during a drag.
     QTimer m_preview; ///< Coalesce motion from fast pointing devices.
     bool m_pressed = false; ///< Match a consumed left press to its release.

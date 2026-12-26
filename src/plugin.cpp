@@ -5,7 +5,7 @@
 #include "geometry.h"
 #include "preferences.h"
 #include "lockindicator.h"
-#include "resizefilter.h"
+#include "dragfilter.h"
 #include <scene/windowitem.h>
 
 #include <plugin.h>
@@ -118,11 +118,11 @@ public:
 
     /**
      * @brief Check the current mode without touching window geometry.
-     * @return True only for stable confined fullscreen with resizing enabled.
+     * @return True only for stable confined fullscreen on a live window.
      */
-    bool canResize() const
+    bool isConfinedFullscreen() const
     {
-        return m_preferences.resizeLocked && m_confined && m_window->isFullScreen()
+        return m_confined && m_window->isFullScreen()
             && m_window->isRequestedFullScreen() && !m_window->isDeleted();
     }
 
@@ -337,9 +337,9 @@ public:
             if (window->isNormalWindow() && !m_controllers.contains(window)) {
                 m_controllers.insert(window, new Controller(window, m_preferences, this));
                 // A transition invalidates both the original anchor and the cursor.
-                const auto endResize = [this, window] { m_resize.forget(window); };
-                connect(window, &Window::fullScreenChanged, this, endResize);
-                connect(window, &Window::outputChanged, this, endResize);
+                const auto endDrag = [this, window] { m_drag.forget(window); };
+                connect(window, &Window::fullScreenChanged, this, endDrag);
+                connect(window, &Window::outputChanged, this, endDrag);
             }
         };
         connect(ws, &KWin::Workspace::windowAdded, this, track);
@@ -349,7 +349,7 @@ public:
          * @post Removes and deletes its controller if one exists. KWin owns the window.
          */
         connect(ws, &KWin::Workspace::windowRemoved, this, [this](Window *window) {
-            m_resize.forget(window);
+            m_drag.forget(window);
             delete m_controllers.take(window);
         });
         for (Window *window : ws->windows()) {
@@ -367,7 +367,7 @@ public:
          */
         connect(m_action, &QAction::triggered, this, [this, ws] {
             if (auto *controller = m_controllers.value(ws->activeWindow())) {
-                m_resize.reset();
+                m_drag.reset();
                 controller->toggle();
             }
         });
@@ -402,8 +402,8 @@ private Q_SLOTS:
                 controller->cancelIndicator();
             }
         }
-        if (!next.resizeLocked) {
-            m_resize.reset();
+        if (next.moveLocked != m_preferences.moveLocked || next.resizeLocked != m_preferences.resizeLocked) {
+            m_drag.reset();
         }
         m_preferences = next;
         if (reset) {
@@ -419,9 +419,10 @@ private:
     /// Controllers owned by this plugin, indexed by the windows they observe.
     QHash<Window *, Controller *> m_controllers;
     /// Ignore panels, untracked windows and fullscreen requests still in flight.
-    ResizeFilter m_resize{[this](Window *window) {
+    DragFilter m_drag{[this](Window *window, DragMode mode) {
         const auto *controller = m_controllers.value(window);
-        return controller && controller->canResize();
+        const bool enabled = mode == DragMode::Move ? m_preferences.moveLocked : m_preferences.resizeLocked;
+        return enabled && controller && controller->isConfinedFullscreen();
     }};
 };
 

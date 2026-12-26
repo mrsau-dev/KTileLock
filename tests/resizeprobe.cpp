@@ -81,9 +81,20 @@ private:
     }
 
     /**
+     * @brief Hold or release the configured move modifier in the test seat.
+     * @param[in] held True for press, false for release.
+     * @post The next virtual mouse event carries the updated modifiers.
+     */
+    static void modifier(bool held)
+    {
+        const auto code = qEnvironmentVariable("KTILELOCK_TEST_MODIFIER") == "Alt" ? KEY_LEFTALT : KEY_LEFTMETA;
+        input()->keyboard()->processKey(code, held ? KeyboardKeyState::Pressed : KeyboardKeyState::Released, now());
+    }
+
+    /**
      * @brief Verify each committed frame before sending the next input.
      * @post Stops with a diagnostic on a mismatch. Success requires live
-     *       resize, cancellation, release, and windowed restoration.
+     *       resize, movement, cancellation, release, and windowed restoration.
      */
     void advance()
     {
@@ -147,8 +158,8 @@ private:
         case 4:
             if (qEnvironmentVariable("KTILELOCK_RESIZE_DISABLED") == "1") {
                 if (full && frame == m_original) {
-                    m_timer.stop();
-                    qInfo("PASS: disabled resizing leaves edge drags with the client");
+                    m_expected = frame;
+                    m_step = 7; // Moving must work independently of the resize setting.
                 }
                 return;
             }
@@ -179,20 +190,71 @@ private:
                 || (m_video && !window->caption().contains("video playing"))) {
                 return;
             }
+            move(frame.center());
+            modifier(true);
+            button(pressed);
+            move(frame.center() + QPointF(145, 70));
+            break;
+        case 8: {
+            if (qEnvironmentVariable("KTILELOCK_MOVE_DISABLED") == "1") {
+                button(released);
+                modifier(false);
+                if (full && frame == m_expected) {
+                    m_timer.stop();
+                    qInfo("PASS: disabled movement leaves the resized frame unchanged");
+                }
+                return;
+            }
+            auto *cursor = qobject_cast<ShapeCursorSource *>(Cursors::self()->mouse()->source());
+            if (!full || frame != m_expected.translated(145, 70) || !cursor
+                || cursor->shape() != CursorShape(Qt::ClosedHandCursor).name()) {
+                qWarning() << "Resize test move mismatch" << frame << (cursor ? cursor->shape() : QByteArray());
+                return;
+            }
+            modifier(false);
+            key(KEY_ESC);
+            button(released);
+            break;
+        }
+        case 9:
+            if (!full || frame != m_expected || QRectF(window->fullscreenGeometryRestore()) != frame) {
+                return;
+            }
+            // Even at a corner the modifier means move. Releasing it before
+            // the button must not switch a live drag to a resize.
+            move(frame.topLeft() + QPointF(2, 2));
+            modifier(true);
+            button(pressed);
+            modifier(false);
+            move(frame.topLeft() + QPointF(260, 100));
+            break;
+        case 10:
+            if (!full || frame != m_expected.translated(258, 98)) {
+                return;
+            }
+            m_expected.translate(310, 120);
+            move(m_expected.topLeft() + QPointF(2, 2));
+            button(released);
+            break;
+        case 11:
+            if (!full || frame != m_expected || QRectF(window->fullscreenGeometryRestore()) != frame
+                || (m_video && !window->caption().contains("video playing"))) {
+                return;
+            }
             key(m_video ? KEY_ESC : KEY_F11);
             break;
-        case 8:
+        case 12:
             if (full || frame != m_expected) {
                 return;
             }
             enter(frame);
             break;
-        case 9:
+        case 13:
             if (!full || frame != m_expected || (m_video && !window->caption().contains("video playing"))) {
                 return;
             }
             m_timer.stop();
-            qInfo("PASS: resize cursor, live edge, Escape, anchored corner, exit and re-entry");
+            qInfo("PASS: fullscreen drag, cursor, Escape, placement, exit and re-entry");
             break;
         }
         ++m_step;

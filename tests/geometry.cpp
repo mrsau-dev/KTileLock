@@ -3,7 +3,7 @@
  *  @brief Check placement and fallback rules without starting a compositor.
  */
 #include "geometry.h"
-#include "resizegeometry.h"
+#include "draggeometry.h"
 #include <cassert>
 
 /**
@@ -44,6 +44,14 @@ int main()
     using TileFullscreen::resizeEdges;
     using TileFullscreen::dragFrame;
     const QRectF frame(-1500, 100, 900, 600);
+    using TileFullscreen::movedFrame;
+    assert(movedFrame(frame, other, {115, -36}) == frame.translated(115, -36));
+    assert(movedFrame(frame, other, {-9000, -5000}) == QRectF(-1920, 0, 900, 600));
+    assert(movedFrame(frame, other, {9000, 5000}) == QRectF(-900, 480, 900, 600));
+    assert(movedFrame(left, monitor, {230, 300}) == left.translated(230, 0));
+    assert(movedFrame(frame, {}, {20, 10}) == frame);
+    const auto fractional = frame.translated(0.25, 0.5);
+    assert(movedFrame(fractional, other, {2.6, -4.2}) == fractional.translated(3, -4));
     const QSizeF minimum(160, 100), maximum(4000, 3000);
     assert(!resizeEdges(frame, frame.center()));
     assert(!resizeEdges(frame, {-600, 300}));

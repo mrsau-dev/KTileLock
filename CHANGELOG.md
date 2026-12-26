@@ -2,6 +2,11 @@
 
 [VERSION](VERSION) contains the current release number. Each release has a matching Git tag with a leading `v`. Changes made before the first public release are grouped into the initial entry.
 
+## 0.3.0
+
+- Move a locked fullscreen window with KDE’s window move gesture (normally Meta + left-drag). Release to keep the position, or press Esc to cancel.
+- Enable or disable moving separately from edge resizing in System Settings.
+
 ## 0.2.0
 
 - Drag a locked fullscreen window by an edge or corner to resize it. The new frame is reused when leaving fullscreen.

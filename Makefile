@@ -30,13 +30,13 @@ build/plugin.moc: src/plugin.cpp build/metadata.json $(KWIN)/config-kwin.h
 	mkdir -p build
 	$(MOC) -Ibuild -I$(KWIN) -I$(QT) -I$(QT)/QtCore $< -o $@
 
-$(PLUGIN): src/plugin.cpp src/geometry.h src/resizegeometry.h src/resizefilter.h src/lockindicator.h src/preferences.h build/plugin.moc $(wildcard vendor/kwin/*/*.h)
+$(PLUGIN): src/plugin.cpp src/geometry.h src/draggeometry.h src/dragfilter.h src/lockindicator.h src/preferences.h build/plugin.moc $(wildcard vendor/kwin/*/*.h)
 	mkdir -p $(@D)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -shared -Wl,-z,defs,-z,now -o $@ $< \
 	  -l:libkwin.so.6 -l:libQt6DBus.so.6 -l:libKF6GlobalAccel.so.6 -l:libQt6Gui.so.6 -l:libQt6Core.so.6
 	sed -n 's/^#define KWIN_PLUGIN_VERSION_STRING "\(.*\)"/\1/p' $(KWIN)/config-kwin.h > build/kwin-version
 
-build/geometry-test: tests/geometry.cpp src/geometry.h src/resizegeometry.h
+build/geometry-test: tests/geometry.cpp src/geometry.h src/draggeometry.h
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -UNDEBUG -o $@ $< -l:libQt6Core.so.6
 
@@ -108,3 +108,4 @@ build/fixture/kwin/plugins/resizeprobe.so: tests/resizeprobe.cpp build/resizepro
 resize-test: all build/wayland-test build/fixture/kwin/plugins/resizeprobe.so
 	bash tests/resize-session.sh
 	bash tests/resize-session.sh qt disabled
+	bash tests/resize-session.sh qt move-disabled

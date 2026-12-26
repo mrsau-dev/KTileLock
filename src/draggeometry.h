@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /** @file
- *  @brief Hit testing and anchored fullscreen resizing in logical screen coordinates.
+ *  @brief Hit testing, movement and resizing in logical screen coordinates.
  */
 #pragma once
 
@@ -10,6 +10,26 @@
 
 namespace TileFullscreen
 {
+/**
+ * @brief Translate a fullscreen frame without changing its dimensions.
+ * @param[in] start Committed frame captured at button press.
+ * @param[in] area Bounds of the original output in global logical pixels.
+ * @param[in] offset Total pointer displacement since the press.
+ * @return Frame clamped to that output, or the original for invalid inputs.
+ *         Rounding the displacement preserves fractional window origins.
+ */
+inline QRectF movedFrame(const QRectF &start, const QRectF &area, QPointF offset)
+{
+    if (!start.isValid() || !area.contains(start)) {
+        return start;
+    }
+    const qreal dx = std::clamp(std::round(offset.x()), area.left() - start.left(),
+                               area.right() - start.right());
+    const qreal dy = std::clamp(std::round(offset.y()), area.top() - start.top(),
+                               area.bottom() - start.bottom());
+    return start.translated(dx, dy);
+}
+
 /**
  * @brief Identify the thin grip just inside a window's frame.
  * @param[in] frame Committed fullscreen rectangle in global coordinates.
