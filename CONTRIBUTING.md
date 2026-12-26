@@ -7,6 +7,7 @@ The reference build uses Kubuntu with KWin 6.6.7, C++20, Qt 6 and KDE Frameworks
 ```bash
 make -j2
 make test
+make release-test
 make integration
 make resize-test
 make package
@@ -32,6 +33,7 @@ Use `KTILELOCK_TEST_NATIVE=1 make integration` after installation to test discov
 
 ## What to test
 
+- **Stable downloads** — `make release-test` checks the version, stable links, piped commands and GitHub release guard without KDE or a network connection. It uses Bash, dpkg, GNU Make and the `script` utility. Run the desktop tests separately before tagging.
 - **Installer** — run `make installer-test` as a desktop user. A temporary home and fake service, download and sudo commands isolate failure checks, APT consent, upgrades, rollback and removal. The prompt checks require the `script` utility from util-linux.
 - **Native discovery** — The optional `make native-test` probe extracts the package into a temporary Qt installation and starts private KWin with 5,000 unrelated directories on its search path. These are directories, not 5,000 running plugins.
 - **Geometry** — offset and negative coordinates, custom tile boundaries, invalid frames, monitor changes and fallback thirds.
@@ -58,8 +60,10 @@ Run `doxygen Doxyfile` and open `build/docs/html/index.html`. Documentation warn
 For a release, choose an unused three-part version. Increment the patch for fixes and the minor for features. During initial development, document incompatible changes explicitly in the changelog.
 
 1. Update `VERSION` and move the relevant changes from **Unreleased** to a matching heading in [CHANGELOG.md](CHANGELOG.md).
-2. Match the release in `install.sh` and the README download URLs to `VERSION`. Run `make check-version`, then build and test a clean checkout. Verify both generated metadata files have the same release number.
+2. Match the source version in `install.sh` to `VERSION`. Keep the two permanent README links unchanged. The versioned example can keep pointing at an older tag. Run `make release-test`, then build and test a clean checkout. Verify both generated metadata files have the same release number.
 3. Run `doxygen Doxyfile`, `git diff --check`, and review the files that will be published.
 4. Commit the release and create an annotated tag named `v` followed by the exact version. Check for a clean working tree before publishing.
+5. Push the commit and tag. The [release workflow](.github/workflows/release.yml) runs for numeric `vMAJOR.MINOR.PATCH` tags. It checks the scripts, rejects mismatched or older versions and publishes the matching changelog section with `install.sh` and `uninstall.sh` as release assets. Mark any manually published preview as a prerelease.
+6. Check that GitHub marks the new release **Latest**. Download both scripts from the permanent links and compare them with the tagged files before announcing the release. If a job fails, inspect the Actions log and any draft release before retrying.
 
 Do not move an already published tag. Ship corrections under a new number.

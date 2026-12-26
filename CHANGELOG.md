@@ -4,6 +4,8 @@
 
 ## 0.4.1
 
+- Install or update with one permanent link to the latest stable release. Keep version-specific downloads available and publish both setup scripts with each stable tag.
+- Report upgrades, rebuild the same version after KWin changes and stop before replacing a newer package. Keep removal prompts interactive when using the download command.
 - Show the version running in KWin alongside the installed version in `ktilelock status`. Explain when signing back in is needed.
 - Keep a window’s manual lock when a different app’s profile changes.
 - Cancel a pending drag preview if the mouse button is already up when motion resumes. Read each tile’s geometry once per preview.

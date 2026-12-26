@@ -39,6 +39,12 @@ case ${MENU_TEST:-} in
     warning) echo "In file $XDG_DATA_HOME/applications/systemsettings.desktop, line 3: Invalid key" >&2 ;;
 esac
 STUB
+# Simulate a fresh account even when testing an older tag on an upgraded host.
+cat > "$HOME/bin/dpkg-query" <<'STUB'
+#!/usr/bin/env bash
+if [[ ${!#} == ktilelock ]]; then exit 1; fi
+exec /usr/bin/dpkg-query "$@"
+STUB
 printf '#!/bin/sh\nexit 22\n' > "$HOME/bin/curl"
 chmod +x "$HOME/bin/"*
 

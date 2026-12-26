@@ -4,6 +4,27 @@
 # Keep the call at the end so a truncated pipe cannot run half a setup script.
 set -euo pipefail
 
+# Input: target release. Report the installed package and reject a downgrade.
+# Rebuilding the same release is intentional after a KWin update or file loss.
+check_upgrade() {
+    local target=$1 package installed
+    if ! command -v dpkg-query >/dev/null || ! command -v dpkg >/dev/null; then
+        echo 'This installer requires a Kubuntu desktop with dpkg.' >&2
+        return 1
+    fi
+    package=$(dpkg-query -W -f='${db:Status-Status} ${Version}' ktilelock 2>/dev/null) || return 0
+    [[ $package == installed\ * ]] || return 0
+    installed=${package#installed }
+    if dpkg --compare-versions "$installed" gt "$target"; then
+        echo "KTileLock $installed is newer than $target. No changes made." >&2
+        return 1
+    elif dpkg --compare-versions "$installed" eq "$target"; then
+        echo "KTileLock $target is already installed. Rebuilding for the current KWin."
+    else
+        echo "Upgrading KTileLock from $installed to $target. Your preferences will be kept."
+    fi
+}
+
 # Input: none. Output: a tested native package with per-user activation, or a nonzero exit.
 # The private staging directory and archive are removed on exit.
 install_release() {
@@ -20,6 +41,7 @@ install_release() {
         echo 'Install curl with sudo apt install curl and try again.' >&2
         return 1
     fi
+    check_upgrade "$release"
     local cache="${XDG_CACHE_HOME:-$HOME/.cache}/ktilelock"
     mkdir -p "$cache"
     # The EXIT trap runs after this function returns, so keep this path in scope.

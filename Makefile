@@ -20,7 +20,14 @@ check-version:
 	@awk 'NR != 1 || !/^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$$/ {exit 1} END {if (NR != 1) exit 1}' VERSION || { echo "Expected one MAJOR.MINOR.PATCH line in VERSION"; exit 1; }
 	@grep -Fqx "## $$(cat VERSION)" CHANGELOG.md || { echo "Missing changelog entry"; exit 1; }
 	@grep -Fqx "    local release=$$(cat VERSION)" install.sh || { echo "Installer version mismatch"; exit 1; }
-	@grep -Fqx "curl -fsSL https://raw.githubusercontent.com/mrsau-dev/KTileLock/v$$(cat VERSION)/install.sh | bash" README.md || { echo "README install command mismatch"; exit 1; }
+	@for script in install.sh uninstall.sh; do \
+		grep -Fqx "curl -fsSL https://github.com/mrsau-dev/KTileLock/releases/latest/download/$$script | bash" README.md || \
+		{ echo "README command mismatch for $$script"; exit 1; }; \
+	done
+
+.PHONY: release-test
+release-test: check-version
+	bash tests/release.sh
 
 build/%.json: src/%.json.in VERSION | check-version
 	mkdir -p build
