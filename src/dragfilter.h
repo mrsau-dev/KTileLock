@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /** @file
- *  @brief Move and resize the active confined fullscreen window using KWin input.
+ *  @brief Move confined fullscreen windows and resize the active one using KWin input.
  */
 #pragma once
 
@@ -256,13 +256,26 @@ private:
     }
 
     /**
+     * @brief Apply the same eligibility rules at press, preview and release.
+     * @param[in] window Pointer target at press or the captured window thereafter.
+     * @param[in] mode Explicit modifier move or unmodified edge resize.
+     * @return True if the locked window can accept this operation. Only a move
+     *         can start without keyboard focus, so ordinary clicks on inactive
+     *         windows still reach KDE and the client.
+     */
+    bool acceptsDrag(KWin::Window *window, DragMode mode) const
+    {
+        return window && (mode == DragMode::Move || window->isActive())
+            && m_eligible(window, mode) && !KWin::input()->pointer()->isConstrained();
+    }
+
+    /**
      * @brief Validate a delayed preview, allowing the frame to change outputs.
-     * @return True while the focused window still accepts this gesture.
+     * @return True while the captured window still accepts this gesture.
      */
     bool validDrag() const
     {
-        return m_target && m_target->isActive() && m_eligible(m_target, m_mode)
-            && !KWin::input()->pointer()->isConstrained();
+        return acceptsDrag(m_target, m_mode);
     }
 
     /**
@@ -355,7 +368,7 @@ private:
     }
 
     /**
-     * @brief Select the active fullscreen frame and show a themed drag cursor.
+     * @brief Select the exposed fullscreen frame and show a themed drag cursor.
      * @param[in] point Global pointer position at hover or press.
      * @param[in] mode Moving may start anywhere. Resizing requires a grip.
      * @post A covered, constrained, untracked or unlocked window keeps
@@ -365,8 +378,7 @@ private:
     {
         auto *pointer = KWin::input()->pointer();
         auto *window = pointer->focus();
-        if (!window || !window->isActive() || !window->isFullScreen()
-            || !m_eligible(window, mode) || pointer->isConstrained()) {
+        if (!acceptsDrag(window, mode)) {
             if (m_mouse) {
                 reset();
             }

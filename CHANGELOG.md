@@ -2,6 +2,10 @@
 
 [VERSION](VERSION) contains the current release number. Each release has a matching Git tag with a leading `v`. Changes made before the first public release are grouped into the initial entry.
 
+## 0.4.2
+
+- Fix a jump to the left edge when dragging a locked fullscreen window while another window has focus. Meta + left-drag and Meta + right-drag now move the window under the pointer without taking keyboard focus.
+
 ## 0.4.1
 
 - Install or update with one permanent link to the latest stable release. Keep version-specific downloads available and publish both setup scripts with each stable tag.

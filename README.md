@@ -24,7 +24,7 @@ The command downloads and runs [install.sh](https://github.com/mrsau-dev/KTileLo
 **Already have a local .deb?** Open Konsole in its folder. For an amd64 build of this version, run the following command.
 
 ```bash
-sudo apt install ./ktilelock_0.4.1_amd64.deb && ktilelock enable
+sudo apt install ./ktilelock_0.4.2_amd64.deb && ktilelock enable
 ```
 
 Use a package built for your KWin version. If you installed through Discover, run `ktilelock enable` as your normal desktop user to finish migration.
@@ -42,7 +42,7 @@ By default, the choice stays with that window across fullscreen sessions. If you
 
 ## Move while fullscreen
 
-Focus the locked fullscreen window. Hold **Meta**, press and hold the **right mouse button** anywhere inside it, then drag. A closed hand appears. Release the mouse button to keep the new position, or press **Esc** while dragging to return to where you started.
+Point anywhere inside a locked fullscreen window. Hold **Meta**, press and hold the **right mouse button**, then drag. KDE’s usual **Meta + left-drag** also works. You can leave another window focused while you move the video. A closed hand appears. Release the mouse button to keep the new position, or press **Esc** while dragging to return to where you started.
 
 You can move between monitors or leave the window across two screens. It keeps its size, so part of it may extend beyond a smaller monitor. Grab any visible part to move it again, or left-drag a visible edge without Meta to resize it. Ordinary right-clicks and playback controls still work as usual.
 

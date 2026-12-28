@@ -14,6 +14,8 @@
 #include <wayland_server.h>
 #include <wayland/seat.h>
 #include <QCoreApplication>
+#include <QPointer>
+#include <QProcess>
 #include <QTimer>
 #include <linux/input-event-codes.h>
 
@@ -101,6 +103,10 @@ private:
      */
     void advance()
     {
+        if (m_inactiveTarget) {
+            dragInactiveWindow();
+            return;
+        }
         auto *window = workspace()->activeWindow();
         if (!window || !window->isNormalWindow()) {
             return;
@@ -131,6 +137,16 @@ private:
             break;
         case 2:
             if (!full || frame != m_original || (m_video && !window->caption().contains("video playing"))) {
+                return;
+            }
+            if (m_cross && m_inactiveStep == 0) {
+                // Give another client focus before the first click or resize.
+                m_inactiveTarget = window;
+                auto env = QProcessEnvironment::systemEnvironment();
+                env.insert("CHECK_RESIZE", "1");
+                env.insert("QT_QPA_PLATFORM", "wayland");
+                m_other.setProcessEnvironment(env);
+                m_other.start("./build/wayland-test", QStringList{});
                 return;
             }
             // The Qt client counts ordinary clicks. A video would pause on this click.
@@ -270,6 +286,67 @@ private:
             break;
         }
         ++m_step;
+    }
+
+    /**
+     * @brief Drag the original locked client while the second client has focus.
+     * @pre Called on timer ticks after starting the second Wayland client.
+     * @post Verifies both move buttons, the first preview and the saved drop.
+     *       Restores the initial frame and focus for the resize tests.
+     */
+    void dragInactiveWindow()
+    {
+        auto *other = workspace()->activeWindow();
+        if (!other || !other->isNormalWindow() || other == m_inactiveTarget) {
+            return;
+        }
+        const QRectF frame = m_inactiveTarget->frameGeometry();
+        const auto offset = QPointF(-120, -15);
+        switch (m_inactiveStep) {
+        case 0:
+            // Keep the press point exposed even when both clients opened on
+            // the same monitor. Moving the helper leaves it active.
+            other->move(QPointF(100, 100));
+            break;
+        case 1:
+        case 3: {
+            const bool first = m_inactiveStep == 1;
+            const QRectF start = first ? m_original : m_original.translated(offset);
+            if (frame != start || !m_inactiveTarget->isFullScreen()) {
+                return;
+            }
+            move(start.center());
+            if (input()->pointer()->focus() != m_inactiveTarget || m_inactiveTarget->isActive()) {
+                return;
+            }
+            modifier(true);
+            button(PointerButtonState::Pressed, first ? BTN_LEFT : BTN_RIGHT);
+            move(start.center() + (first ? offset : -offset));
+            break;
+        }
+        case 2:
+        case 4: {
+            const bool first = m_inactiveStep == 2;
+            const QRectF expected = first ? m_original.translated(offset) : m_original;
+            if (m_inactiveTarget->isInteractiveMove() || m_inactiveTarget->isInteractiveResize() || frame != expected) {
+                qFatal("Resize test: inactive drag went to (%g,%g), expected (%g,%g)",
+                       frame.x(), frame.y(), expected.x(), expected.y());
+            }
+            button(PointerButtonState::Released, first ? BTN_LEFT : BTN_RIGHT);
+            modifier(false);
+            if (m_inactiveTarget->fullscreenGeometryRestore() != expected) {
+                qFatal("Resize test: inactive drag lost its drop position");
+            }
+            if (!first) {
+                workspace()->activateWindow(m_inactiveTarget);
+                m_inactiveTarget.clear();
+                m_other.terminate();
+                qInfo("PASS: first locked drag with another window active, both buttons");
+            }
+            break;
+        }
+        }
+        ++m_inactiveStep;
     }
 
     /**
@@ -508,6 +585,9 @@ private:
 
     const bool m_video = qEnvironmentVariable("KTILELOCK_VIDEO_TEST") == "1"; ///< Local video mode.
     const bool m_cross = qEnvironmentVariable("KTILELOCK_CROSS_TEST") == "1"; ///< Three outputs.
+    QProcess m_other; ///< Second Wayland client holding keyboard focus.
+    QPointer<Window> m_inactiveTarget; ///< Original client while focus is elsewhere.
+    int m_inactiveStep = 0; ///< First drag, release, return drag and release.
     QTimer m_timer; ///< Allow real clients time to commit each configure.
     int m_step = 0; ///< Current action or pending assertion.
     QRectF m_original; ///< Initial normal frame.
